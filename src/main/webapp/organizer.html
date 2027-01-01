@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>主办方 - 校园活动服务平台</title>
-<link rel="stylesheet" href="assets/app.css?v=20270105">
+<link rel="stylesheet" href="assets/app.css?v=20270106">
 </head>
 <body>
 
@@ -38,6 +38,8 @@
       <p>发布活动、设置报名条件与名额，提交后由校区管理员审核；可取消活动、开启现场签到、导出名单</p>
     </div>
   </div>
+
+  <div class="notice-bar hidden" id="noticeBar"></div>
 
   <div class="seg" id="tabs">
     <button data-t="acts" class="on">我发布的活动</button>
@@ -114,7 +116,7 @@
   </section>
 </main>
 
-<script src="assets/app.js?v=20270105"></script>
+<script src="assets/app.js?v=20270106"></script>
 <script>
 let actsCache = [];
 
@@ -169,6 +171,7 @@ function actCard(a) {
   const canCheckin = a.status === 'PUBLISHED' || a.status === 'ENDED';
 
   const buttons = [
+    '<button class="btn ghost sm" onclick="CA.openActivityDetail(\'' + a.id + '\')">详情</button>',
     '<button class="btn sm" onclick="showRoster(\'' + a.id + '\')">报名名单</button>',
     '<button class="btn sm" onclick="exportRoster(\'' + a.id + '\')">导出 CSV</button>'
   ];
@@ -188,7 +191,7 @@ function actCard(a) {
 
   return '<div class="review-item">' +
     '<div style="flex:1;min-width:0">' +
-      '<h3>' + CA.esc(a.title) + '</h3>' +
+      '<h3 class="clickable" title="查看活动详情" onclick="CA.openActivityDetail(\'' + a.id + '\')">' + CA.esc(a.title) + '</h3>' +
       '<div class="inline" style="gap:6px">' +
         '<span class="tag brand">' + CA.esc(a.category) + '</span>' +
         '<span class="tag">' + CA.esc(a.campus) + '</span>' +
@@ -224,14 +227,16 @@ async function showRoster(id) {
           '<td>' + CA.esc(e.skipReason || '—') + '</td></tr>';
       });
     }
-    CA.openModal(
-      '<div class="modal-head"><div><h2>' + CA.esc(a.title) + ' · 报名名单</h2>' +
-      '<p>' + CA.esc(a.campus) + ' · ' + CA.esc(a.startTime) + ' · 名额 ' + a.enrolled + '/' + a.capacity +
-      ' · 候补 ' + a.waiting + ' · 已签到 ' + (a.attended || 0) + '</p></div>' +
-      '<button class="btn ghost sm" onclick="CA.closeModal()">关闭</button></div>' +
-      '<div class="table-wrap"><table><thead><tr><th>学生</th><th>校区</th><th>状态</th><th>候补序号</th><th>签到</th><th>备注</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<div class="mt12"><button class="btn sm" onclick="exportRoster(\'' + id + '\')">导出 CSV</button></div>'
-    );
+    CA.openModal(CA.modalShell({
+      title: CA.esc(a.title) + ' · 报名名单',
+      subtitle: CA.esc(a.campus) + ' · ' + CA.esc(a.startTime) + ' · 名额 ' + a.enrolled + '/' + a.capacity +
+        ' · 候补 ' + a.waiting + ' · 已签到 ' + (a.attended || 0),
+      icon: CA.ICONS.users,
+      body: '<div class="table-wrap"><table><thead><tr><th>学生</th><th>校区</th><th>状态</th><th>候补序号</th><th>签到</th><th>备注</th></tr></thead><tbody>' +
+        rows + '</tbody></table></div>',
+      footer: '<button class="btn sm" type="button" onclick="exportRoster(\'' + id + '\')">导出 CSV</button>' +
+        '<button class="btn sm" type="button" onclick="CA.closeModal()">关闭</button>'
+    }), 'modal-lg');
   } catch (e) { CA.toast(e.message, true); }
 }
 
@@ -241,7 +246,13 @@ function exportRoster(id) {
 
 async function cancelAct(id) {
   const a = actsCache.find(x => x.id === id);
-  if (!confirm('确定取消活动「' + (a ? a.title : id) + '」？已报名与候补的学生会被清退并收到通知，且无法恢复。')) return;
+  const ok = await CA.confirm({
+    title: '取消活动',
+    message: '确定取消活动「' + CA.esc(a ? a.title : id) + '」？已报名与候补的学生会被清退并收到通知，且无法恢复。',
+    okText: '确认取消活动',
+    danger: true
+  });
+  if (!ok) return;
   try {
     const r = await CA.post('/api/organizer/cancel', { activityId: id });
     CA.toast(r || '活动已取消');

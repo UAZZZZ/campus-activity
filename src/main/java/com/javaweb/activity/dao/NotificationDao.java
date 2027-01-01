@@ -28,6 +28,24 @@ public final class NotificationDao {
         }
     }
 
+    /** 批量推送（如发布公告）：同一连接内批量写入，减少连接开销 */
+    public static void notifyUsers(List<String> userIds, String title, String content) throws SQLException {
+        if (userIds == null || userIds.isEmpty()) {
+            return;
+        }
+        String sql = "INSERT INTO notification(user_id,title,content) VALUES(?,?,?)";
+        try (Connection c = DbUtil.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            for (String userId : userIds) {
+                ps.setString(1, userId);
+                ps.setString(2, title);
+                ps.setString(3, content == null ? "" : content);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
     public static int unreadCount(String userId) throws SQLException {
         String sql = "SELECT COUNT(*) FROM notification WHERE user_id=? AND read_flag=0";
         try (Connection c = DbUtil.getConnection();

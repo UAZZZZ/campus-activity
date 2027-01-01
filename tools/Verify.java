@@ -6,10 +6,10 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * 服务端约束验证：直接调用 HTTP 接口，复现命题7的四类正确性问题。
+ * 服务端约束验证：直接调用 HTTP 接口，复现命题7的核心正确性问题。
  * 页面点按钮不会暴露的问题，直接调接口才会现形——这是验证报告的核心素材。
  *
- * 运行前请先导入 db/init.sql 重置数据。四个用例使用不同活动，互不干扰。
+ * 运行前请先导入 db/init.sql 重置数据。各用例使用不同活动/账号，互不干扰。
  */
 public class Verify {
 
@@ -25,6 +25,7 @@ public class Verify {
         testEligibilityCondition();
         testCheckin();
         testLoginLock();
+        testAnnouncement();
         System.out.println("\n=== 结果：" + passed + "/" + total + " 通过 ===");
     }
 
@@ -124,6 +125,24 @@ public class Verify {
         }
         report("用例7 登录失败限流：连续失败后锁定", last == 429,
                 "连续 5 次输错密码后，第 6 次请求返回 HTTP " + last + "（锁定 5 分钟）");
+    }
+
+    /** 用例8：管理员发布公告后仅目标校区可见，学生无权发布 */
+    private static void testAnnouncement() throws Exception {
+        String admin = login("ADMIN", "admin123");
+        String s1 = login("S001", "123456");
+        String s3 = login("S003", "123456");
+        String body = "{\"title\":\"验证公告\",\"content\":\"仅中心校区可见的验证公告\",\"campus\":\"中心校区\"}";
+        String created = post("/api/admin/announcement", body, admin);
+        boolean createdOk = created.contains("验证公告");
+        boolean visibleForCenter = get("/api/announcements", s1).contains("验证公告");
+        boolean hiddenForSouth = !get("/api/announcements", s3).contains("验证公告");
+        HttpURLConnection denied = conn("/api/admin/announcement", "POST", s1);
+        denied.setDoOutput(true);
+        denied.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
+        int deniedCode = denied.getResponseCode();
+        report("用例8 公告发布与校区可见性", createdOk && visibleForCenter && hiddenForSouth && deniedCode == 403,
+                "管理员发布成功；中心校区学生可见、南校区学生不可见；学生调用发布接口返回 HTTP " + deniedCode);
     }
 
     private static int loginStatus(String id, String pwd) throws Exception {

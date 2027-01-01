@@ -1,12 +1,15 @@
 package com.javaweb.activity.servlet;
 
 import com.javaweb.activity.dao.ActivityDao;
+import com.javaweb.activity.dao.AnnouncementDao;
 import com.javaweb.activity.dao.LogDao;
 import com.javaweb.activity.dao.NotificationDao;
 import com.javaweb.activity.dao.RecommendDao;
 import com.javaweb.activity.dao.UserDao;
+import com.javaweb.activity.filter.AuthFilter;
 import com.javaweb.activity.model.Activity;
 import com.javaweb.activity.model.User;
+import com.javaweb.activity.service.AnnouncementService;
 import com.javaweb.activity.service.EnrollmentService;
 import com.javaweb.activity.util.Api;
 import com.javaweb.activity.util.BizException;
@@ -64,6 +67,9 @@ public class AdminServlet extends HttpServlet {
                     break;
                 case "users":
                     Api.ok(response, UserDao.listAll());
+                    break;
+                case "announcements":
+                    Api.ok(response, AnnouncementDao.listAll(50));
                     break;
                 case "export": {
                     String exportId = Api.param(request, "activityId");
@@ -146,6 +152,13 @@ public class AdminServlet extends HttpServlet {
                 Api.created(response, UserDao.findById(id));
                 return;
             }
+            if ("announcement".equals(action)) {
+                User me = (User) request.getSession(false).getAttribute(AuthFilter.SESSION_USER);
+                Map<String, Object> created = AnnouncementService.publish(
+                        Api.str(body, "title"), Api.str(body, "content"), Api.str(body, "campus"), me.id);
+                Api.created(response, created);
+                return;
+            }
             Api.error(response, 404, "接口不存在。");
         } catch (BizException e) {
             Api.error(response, e.getStatus(), e.getMessage());
@@ -167,6 +180,32 @@ public class AdminServlet extends HttpServlet {
                 Api.ok(response, "账号状态已更新。");
             } catch (BizException e) {
                 Api.error(response, e.getStatus(), e.getMessage());
+            } catch (SQLException e) {
+                Api.error(response, 500, "操作失败，请稍后重试。");
+            }
+            return;
+        }
+        Api.error(response, 404, "接口不存在。");
+    }
+
+    @Override
+    protected void doDelete(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        String action = Api.action(request);
+        if ("announcement".equals(action)) {
+            int id;
+            try {
+                id = Integer.parseInt(Api.param(request, "id"));
+            } catch (NumberFormatException e) {
+                Api.error(response, 400, "公告编号无效。");
+                return;
+            }
+            try {
+                if (!AnnouncementDao.delete(id)) {
+                    Api.error(response, 404, "公告不存在或已删除。");
+                    return;
+                }
+                Api.ok(response, "公告已删除。");
             } catch (SQLException e) {
                 Api.error(response, 500, "操作失败，请稍后重试。");
             }

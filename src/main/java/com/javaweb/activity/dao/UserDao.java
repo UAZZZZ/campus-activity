@@ -73,6 +73,20 @@ public final class UserDao {
         return result;
     }
 
+    /** 全部启用账号（发布公告时筛选通知对象） */
+    public static List<User> listEnabled() throws SQLException {
+        String sql = "SELECT id,name,role,campus,enabled FROM sys_user WHERE enabled=1 ORDER BY id";
+        List<User> result = new ArrayList<>();
+        try (Connection c = DbUtil.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                result.add(map(rs));
+            }
+        }
+        return result;
+    }
+
     public static boolean setEnabled(String id, boolean enabled) throws SQLException {
         String sql = "UPDATE sys_user SET enabled=? WHERE id=?";
         try (Connection c = DbUtil.getConnection();

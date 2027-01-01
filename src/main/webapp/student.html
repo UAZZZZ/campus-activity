@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>学生 - 校园活动服务平台</title>
-<link rel="stylesheet" href="assets/app.css?v=20270105">
+<link rel="stylesheet" href="assets/app.css?v=20270106">
 </head>
 <body>
 
@@ -45,6 +45,8 @@
     </div>
   </section>
 
+  <div class="notice-bar hidden" id="noticeBar"></div>
+
   <div class="seg" id="tabs">
     <button data-t="rec" class="on">个性化推荐</button>
     <button data-t="mine">我的报名</button>
@@ -78,7 +80,7 @@
 
   <section id="pane-mine" class="hidden">
     <div class="card">
-      <div class="card-head"><h2>我的报名与候补</h2><span class="muted small">取消正式名额后系统自动按候补顺序发放待确认名额；递补名额需在 30 分钟内确认</span></div>
+      <div class="card-head"><h2>我的报名与候补</h2><span class="muted small">取消正式名额后系统自动按候补顺序发放待确认名额；递补名额需在 30 分钟内确认；点击活动名称查看详情</span></div>
       <div class="table-wrap"><table id="mineTable"></table></div>
     </div>
   </section>
@@ -105,7 +107,7 @@
   </section>
 </main>
 
-<script src="assets/app.js?v=20270105"></script>
+<script src="assets/app.js?v=20270106"></script>
 <script>
 let me;
 let interests = [];
@@ -220,7 +222,7 @@ function recCard(a) {
     '<div class="rec-body">' +
       '<div class="rec-head">' +
         '<div>' +
-          '<div class="rec-title">' + CA.esc(a.title) + '</div>' +
+          '<div class="rec-title clickable" title="查看活动详情" onclick="CA.openActivityDetail(\'' + a.id + '\')">' + CA.esc(a.title) + '</div>' +
           '<div class="rec-tags">' +
             '<span class="tag brand">' + CA.esc(a.category) + '</span>' +
             '<span class="tag">' + CA.esc(a.campus) + '</span>' +
@@ -250,7 +252,8 @@ function recCard(a) {
       '</div>' +
       cond +
       offerBox +
-      '<div class="rec-foot">' + skipNote + '<div></div><div class="inline" style="gap:8px">' + action + '</div></div>' +
+      '<div class="rec-foot">' + skipNote + '<div></div><div class="inline" style="gap:8px">' +
+        '<button class="btn ghost sm" onclick="CA.openActivityDetail(\'' + a.id + '\')">详情</button>' + action + '</div></div>' +
     '</div>' +
   '</article>';
 }
@@ -292,7 +295,7 @@ async function loadMine() {
       if (e.state === 'OFFERED' && e.offerDeadline) {
         stateCell += '<div class="muted small">请在 ' + CA.esc(e.offerDeadline.slice(5, 16)) + ' 前确认</div>';
       }
-      if (e.state === 'EXPIRED' && e.skipReason) {
+      if ((e.state === 'EXPIRED' || e.state === 'SKIPPED') && e.skipReason) {
         stateCell += '<div class="muted small">' + CA.esc(e.skipReason) + '</div>';
       }
 
@@ -319,7 +322,8 @@ async function loadMine() {
         ops = '<button class="btn sm primary" onclick="confirmOffer(\'' + e.activityId + '\')">确认名额</button>' +
           '<button class="btn sm" onclick="cancel(\'' + e.activityId + '\')">放弃</button>';
       }
-      html += '<tr><td><b>' + CA.esc(e.activityTitle) + '</b></td><td>' + CA.esc(e.startTime) + '</td>' +
+      html += '<tr><td><b class="clickable" title="查看活动详情" onclick="CA.openActivityDetail(\'' + e.activityId + '\')">' +
+        CA.esc(e.activityTitle) + '</b></td><td>' + CA.esc(e.startTime) + '</td>' +
         '<td>' + CA.esc(e.campus) + '</td><td>' + stateCell + '</td><td>' + (e.queueNo || '—') + '</td>' +
         '<td>' + ck + '</td><td class="actions">' + ops + '</td></tr>';
     });
@@ -328,11 +332,18 @@ async function loadMine() {
 }
 
 async function cancel(id) {
-  const e = mineCache.find(x => x.activityId === id);
-  const msg = (e && e.state === 'OFFERED')
-    ? '确定放弃这个递补名额？放弃后名额会立即顺延给下一位候补同学。'
-    : '确定取消？正式名额释放后，系统会立即按候补顺序复核并递补（活动开始前 2 小时内不可取消）。';
-  if (!confirm(msg)) return;
+  const e = mineCache.find(x => x.activityId === id) || {};
+  const r = allRecs.find(x => x.id === id) || {};
+  const isOffer = (e.state || r.myState) === 'OFFERED';
+  const ok = await CA.confirm({
+    title: isOffer ? '放弃递补名额' : '取消报名',
+    message: isOffer
+      ? '确定放弃这个递补名额？放弃后名额会立即顺延给下一位候补同学。'
+      : '确定取消？正式名额释放后，系统会立即按候补顺序复核并递补（活动开始前 2 小时内不可取消）。',
+    okText: isOffer ? '放弃名额' : '确认取消',
+    danger: true
+  });
+  if (!ok) return;
   try {
     const r = await CA.del('/api/student/cancel?activityId=' + encodeURIComponent(id));
     CA.toast(r.message);
@@ -343,15 +354,21 @@ async function cancel(id) {
 /* ---------- 现场签到 ---------- */
 function openCheckin(id) {
   const e = mineCache.find(x => x.activityId === id);
-  CA.openModal(
-    '<div class="modal-head"><div><h2>现场签到</h2><p>' + CA.esc(e ? e.activityTitle : '') + '</p></div>' +
-    '<button class="btn ghost sm" onclick="CA.closeModal()">关闭</button></div>' +
-    '<div class="field"><label>6 位签到码</label>' +
-    '<input id="checkinCode" maxlength="6" inputmode="numeric" placeholder="请输入主办方现场公布的 6 位签到码"></div>' +
-    '<div class="inline"><button class="btn primary" onclick="doCheckin(\'' + id + '\')">确认签到</button>' +
-    '<span class="muted small">仅已报名且未取消的同学可以签到</span></div>'
-  );
-  setTimeout(() => { const el = document.getElementById('checkinCode'); if (el) el.focus(); }, 50);
+  CA.openModal(CA.modalShell({
+    title: '现场签到',
+    subtitle: CA.esc(e ? e.activityTitle : '') + ' · 输入主办方现场公布的 6 位签到码',
+    icon: CA.ICONS.check,
+    body: '<div class="field"><label>6 位签到码</label>' +
+      '<input id="checkinCode" maxlength="6" inputmode="numeric" placeholder="请输入 6 位数字签到码" ' +
+      'style="font-size:20px;letter-spacing:6px;text-align:center;font-family:ui-monospace,Consolas,monospace"></div>' +
+      '<p class="hint">仅已报名且未取消的同学可以签到；签到成功后会记录签到时间。</p>',
+    footer: '<button class="btn ghost" type="button" onclick="CA.closeModal()">取消</button>' +
+      '<button class="btn primary" type="button" id="doCheckinBtn">确认签到</button>'
+  }));
+  setTimeout(() => {
+    const btn = document.getElementById('doCheckinBtn');
+    if (btn) btn.onclick = () => doCheckin(id);
+  }, 0);
 }
 
 async function doCheckin(id) {
