@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>主办方 - 校园活动服务平台</title>
-<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/app.css?v=20270101">
 </head>
 <body>
 <div class="wrap">
@@ -47,7 +47,7 @@
   </div>
 </div>
 
-<script src="assets/app.js"></script>
+<script src="assets/app.js?v=20270101"></script>
 <script>
 window.__init = function (u) { document.getElementById('who').textContent = u.name; loadActs(); };
 CA.guard('ORGANIZER');
@@ -83,7 +83,7 @@ async function showRoster(id) {
     });
     const w = window.open('', '_blank');
     w.document.write('<html><head><meta charset="UTF-8"><title>报名名单</title>' +
-      '<link rel="stylesheet" href="/campus-activity/assets/app.css"></head><body><div class="wrap">' +
+      '<link rel="stylesheet" href="/campus-activity/assets/app.css?v=20270101"></head><body><div class="wrap">' +
       '<div class="card"><h2>' + CA.esc(d.activity.title) + ' — 报名名单</h2><table>' + html +
       '</table></div></div></body></html>');
   } catch (e) { CA.toast(e.message, true); }
