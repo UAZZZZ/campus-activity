@@ -1,13 +1,7 @@
 (function () {
-  const TOKEN_COOKIE = 'ca_token';
   // 应用部署在 /campus-activity/ 下，按当前页面目录推断上下文路径，
   // 避免以 / 开头的接口地址被解析到站点根目录导致 404。
   const CONTEXT = location.pathname.replace(/[^/]*$/, '');
-
-  function cookie(name) {
-    const m = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
-    return m ? m[2] : '';
-  }
 
   async function api(path, options) {
     const opt = Object.assign({ credentials: 'same-origin', headers: {} }, options || {});
@@ -45,7 +39,7 @@
     el.textContent = msg;
     el.className = 'toast show' + (isErr ? ' err' : '');
     clearTimeout(el._t);
-    el._t = setTimeout(() => { el.className = 'toast'; }, 2600);
+    el._t = setTimeout(() => { el.className = 'toast'; }, 2800);
   }
 
   function esc(s) {
@@ -61,16 +55,35 @@
       CANCELLED: ['', '已取消'], SKIPPED: ['bad', '已跳过']
     };
     const t = map[state] || ['', state];
-    return '<span class="tag ' + t[0] + '">' + t[1] + '</span>';
+    return '<span class="tag ' + t[0] + '"><i class="dot"></i>' + t[1] + '</span>';
   }
 
   function statusTag(status) {
     const map = {
       PUBLISHED: ['ok', '报名中'], PENDING: ['warn', '待审核'],
-      ENDED: ['', '已结束'], CANCELLED: ['bad', '已取消']
+      ENDED: ['', '已结束'], CANCELLED: ['bad', '已取消'], REJECTED: ['bad', '已驳回']
     };
     const t = map[status] || ['', status];
     return '<span class="tag ' + t[0] + '">' + t[1] + '</span>';
+  }
+
+  function openModal(html) {
+    let mask = document.getElementById('caModal');
+    if (!mask) {
+      mask = document.createElement('div');
+      mask.id = 'caModal';
+      mask.className = 'modal-mask';
+      mask.innerHTML = '<div class="modal" id="caModalBody"></div>';
+      mask.addEventListener('click', (e) => { if (e.target === mask) closeModal(); });
+      document.body.appendChild(mask);
+    }
+    mask.querySelector('.modal').innerHTML = html;
+    mask.classList.add('open');
+  }
+
+  function closeModal() {
+    const mask = document.getElementById('caModal');
+    if (mask) mask.classList.remove('open');
   }
 
   function guard(role) {
@@ -89,5 +102,14 @@
     location.href = 'index.html';
   }
 
-  window.CA = { api, get, post, put, del, toast, esc, stateTag, statusTag, guard, logout, cookie };
+  const ICONS = {
+    calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
+    pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>',
+    users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20c.6-3.4 3.3-5.4 6.5-5.4s5.9 2 6.5 5.4M16 5.4a3.2 3.2 0 0 1 0 6M18.4 20h3c-.2-2.6-1.6-4.4-3.7-5.1"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3.5M12 17.5V21M3 12h3.5M17.5 12H21M5.6 5.6l2.5 2.5M15.9 15.9l2.5 2.5M18.4 5.6l-2.5 2.5M8.1 15.9l-2.5 2.5"/></svg>'
+  };
+
+  window.CA = { api, get, post, put, del, toast, esc, stateTag, statusTag, guard, logout, openModal, closeModal, ICONS };
 })();
