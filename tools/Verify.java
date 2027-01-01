@@ -22,6 +22,7 @@ public class Verify {
         testWaitlistPromotion();
         testDuplicateApply();
         testDataOwnership();
+        testEligibilityCondition();
         System.out.println("\n=== 结果：" + passed + "/" + total + " 通过 ===");
     }
 
@@ -80,6 +81,18 @@ public class Verify {
         HttpURLConnection conn = conn("/api/organizer/activities", "GET", student);
         int code = conn.getResponseCode();
         report("用例4 学生访问主办方接口被拦截", code == 403, "HTTP " + code);
+    }
+
+    /** 用例5：报名条件服务端校验——AC004 限南校区且兴趣需含「篮球」 */
+    private static void testEligibilityCondition() throws Exception {
+        String s1 = login("S001", "123456");
+        String denied = post("/api/student/apply", "{\"activityId\":\"AC004\"}", s1);
+        String s6 = login("S006", "123456");
+        String ok = post("/api/student/apply", "{\"activityId\":\"AC004\"}", s6);
+        boolean blocked = denied.contains("不符合报名条件");
+        boolean passed = ok.contains("\"state\":\"ENROLLED\"");
+        report("用例5 报名条件在服务端校验", blocked && passed,
+                "S001（中心校区）被拒：" + extractMessage(denied) + "；S006（南校区/兴趣含篮球）报名成功");
     }
 
     private static void report(String name, boolean ok, String detail) {
