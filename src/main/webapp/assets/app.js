@@ -1,5 +1,8 @@
 (function () {
   const TOKEN_COOKIE = 'ca_token';
+  // 应用部署在 /campus-activity/ 下，按当前页面目录推断上下文路径，
+  // 避免以 / 开头的接口地址被解析到站点根目录导致 404。
+  const CONTEXT = location.pathname.replace(/[^/]*$/, '');
 
   function cookie(name) {
     const m = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
@@ -12,7 +15,8 @@
       opt.headers['Content-Type'] = 'application/json';
       opt.body = JSON.stringify(opt.body);
     }
-    const res = await fetch(path, opt);
+    const url = CONTEXT + path.replace(/^\//, '');
+    const res = await fetch(url, opt);
     let data;
     const text = await res.text();
     try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
