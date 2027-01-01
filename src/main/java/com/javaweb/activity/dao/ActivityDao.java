@@ -131,10 +131,12 @@ public final class ActivityDao {
     }
 
     public static boolean create(String id, String organizerId, String title, String category,
-                                 String campus, String location, String start, String end,
-                                 String deadline, int capacity) throws SQLException {
-        String sql = "INSERT INTO activity(id,organizer_id,title,category,campus,location,"
-                + "start_time,end_time,reg_deadline,capacity,status) VALUES(?,?,?,?,?,?,?,?,?,?,'PENDING')";
+                                 String campus, String location, String description,
+                                 String start, String end, String deadline, int capacity,
+                                 String eligibilityCampus, String eligibilityTag) throws SQLException {
+        String sql = "INSERT INTO activity(id,organizer_id,title,category,campus,location,description,"
+                + "start_time,end_time,reg_deadline,capacity,eligibility_campus,eligibility_tag,status) "
+                + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING')";
         try (Connection c = DbUtil.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, id);
@@ -143,10 +145,13 @@ public final class ActivityDao {
             ps.setString(4, category);
             ps.setString(5, campus);
             ps.setString(6, location);
-            ps.setString(7, start);
-            ps.setString(8, end);
-            ps.setString(9, deadline);
-            ps.setInt(10, capacity);
+            ps.setString(7, description);
+            ps.setString(8, start);
+            ps.setString(9, end);
+            ps.setString(10, deadline);
+            ps.setInt(11, capacity);
+            ps.setString(12, eligibilityCampus);
+            ps.setString(13, eligibilityTag);
             return ps.executeUpdate() > 0;
         }
     }
@@ -168,6 +173,9 @@ public final class ActivityDao {
         a.category = rs.getString("category");
         a.campus = rs.getString("campus");
         a.location = rs.getString("location");
+        a.description = nvl(rs.getString("description"));
+        a.eligibilityCampus = nvl(rs.getString("eligibility_campus"));
+        a.eligibilityTag = nvl(rs.getString("eligibility_tag"));
         a.startTime = rs.getString("start_time");
         a.endTime = rs.getString("end_time");
         a.regDeadline = rs.getString("reg_deadline");
