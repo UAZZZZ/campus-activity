@@ -5,6 +5,7 @@ import com.javaweb.activity.dao.EnrollmentDao;
 import com.javaweb.activity.dao.RecommendDao;
 import com.javaweb.activity.model.Activity;
 import com.javaweb.activity.model.Enrollment;
+import com.javaweb.activity.model.Profile;
 import com.javaweb.activity.util.BizException;
 import com.javaweb.activity.util.DbUtil;
 
@@ -58,7 +59,13 @@ public final class EnrollmentService {
                 throw BizException.conflict("你已报名或已在候补队列中，请勿重复提交。");
             }
 
-            // 资格校验：时间冲突（与已报名活动的时间段重叠）
+            // 资格校验一：报名条件（限校区、兴趣标签要求），不满足直接拒绝
+            String condition = checkCondition(a, ActivityDao.profileOf(studentId));
+            if (condition != null) {
+                throw BizException.conflict(condition + "。");
+            }
+
+            // 资格校验二：时间冲突（与已报名活动的时间段重叠）
             String conflict = findConflict(c, studentId, a);
             if (conflict != null) {
                 throw BizException.conflict("与你已报名的活动「" + conflict + "」时间冲突。");
@@ -132,7 +139,7 @@ public final class EnrollmentService {
                 a = ActivityDao.findForUpdate(c, activityId);
             }
             result.state = Enrollment.CANCELLED;
-            result.message = "已取消报名。";
+            result.message = wasEnrolled ? "已取消报名，名额已释放，候补队列已复核。" : "已退出候补队列。";
 
             // 释放正式名额后，按候补顺序逐个复核资格并递补
             if (wasEnrolled) {
@@ -188,11 +195,31 @@ public final class EnrollmentService {
         }
     }
 
-    /** 资格复核：时间冲突检测，返回冲突理由；通过返回 null */
-    private static String checkEligibility(Connection c, String studentId, Activity target)
+    /** 资格复核：报名条件 + 时间冲突，返回不合格理由；通过返回 null */
+    static String checkEligibility(Connection c, String studentId, Activity target)
             throws SQLException {
+        String condition = checkCondition(target, ActivityDao.profileOf(studentId));
+        if (condition != null) {
+            return condition + "，跳过递补";
+        }
         String conflict = findConflict(c, studentId, target);
         return conflict == null ? null : "与已报名活动「" + conflict + "」时间冲突，跳过递补";
+    }
+
+    /**
+     * 报名条件校验：主办方在活动上设置的限校区与兴趣标签要求。
+     * 返回可读的不符合原因，符合条件返回 null。报名与候补递补共用此判定。
+     */
+    public static String checkCondition(Activity a, Profile profile) {
+        if (a.eligibilityCampus != null && !a.eligibilityCampus.isEmpty()
+                && !a.eligibilityCampus.equals(profile.campus)) {
+            return "不符合报名条件：本活动仅限" + a.eligibilityCampus + "学生报名";
+        }
+        if (a.eligibilityTag != null && !a.eligibilityTag.isEmpty()
+                && !profile.interestList().contains(a.eligibilityTag)) {
+            return "不符合报名条件：本活动要求对「" + a.eligibilityTag + "」感兴趣，请先完善兴趣画像";
+        }
+        return null;
     }
 
     /** 扫描学生已报名活动，判断是否存在时间段重叠 */
