@@ -4,107 +4,195 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>主办方 - 校园活动服务平台</title>
-<link rel="stylesheet" href="assets/app.css?v=20270101">
+<link rel="stylesheet" href="assets/app.css?v=20270102">
 </head>
 <body>
-<div class="wrap">
-  <div class="top">
-    <h1>校园活动服务平台 <span class="tag info">主办方端</span></h1>
-    <div class="row fix">
-      <span class="who">欢迎，<b id="who"></b></span>
-      <button class="btn sm danger" onclick="CA.logout()">退出</button>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="brand-logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4z"/><path d="M8 10h8M8 14h5"/></svg>
+      </span>
+      校园活动服务平台
+      <span class="role-pill">主办方端</span>
+    </div>
+    <div class="topbar-right">
+      <div class="user-meta"><b id="whoName">—</b><span id="whoCampus">—</span></div>
+      <span class="avatar" id="avatar">主</span>
+      <button class="btn danger sm" onclick="CA.logout()">退出</button>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>活动管理</h1>
+      <p>发布活动、设置报名条件与名额，提交后由校区管理员审核</p>
     </div>
   </div>
 
-  <div class="tabs" id="tabs">
+  <div class="seg" id="tabs">
     <button data-t="acts" class="on">我发布的活动</button>
     <button data-t="create">发布新活动</button>
   </div>
 
-  <div id="pane-acts">
-    <div class="card"><h2>活动列表</h2><table id="actTable"></table></div>
-  </div>
+  <section id="pane-acts">
+    <div class="card">
+      <div class="card-head"><h2>活动列表</h2><span class="muted small" id="actCount"></span></div>
+      <div class="review-list" id="actList"></div>
+    </div>
+  </section>
 
-  <div id="pane-create" class="hidden">
-    <div class="card" style="max-width:640px">
-      <h2>发布活动（提交后进入待审核）</h2>
+  <section id="pane-create" class="hidden">
+    <form class="card" id="createForm" style="max-width:860px">
+      <h2>发布新活动</h2>
       <div class="grid g2">
-        <div class="field"><label>活动名称</label><input id="title"></div>
+        <div class="field"><label>活动名称</label><input id="title" placeholder="如：人工智能前沿讲座"></div>
         <div class="field"><label>类别</label><select id="category">
           <option>讲座</option><option>竞赛</option><option>文体</option><option>社团</option>
         </select></div>
-        <div class="field"><label>校区</label><select id="campus">
+        <div class="field"><label>举办校区</label><select id="campus">
           <option>中心校区</option><option>南校区</option><option>北校区</option>
         </select></div>
-        <div class="field"><label>地点</label><input id="location"></div>
+        <div class="field"><label>地点</label><input id="location" placeholder="如：图书馆报告厅"></div>
         <div class="field"><label>开始时间</label><input id="startTime" placeholder="2027-01-15 09:00:00"></div>
         <div class="field"><label>结束时间</label><input id="endTime" placeholder="2027-01-15 11:00:00"></div>
         <div class="field"><label>报名截止</label><input id="regDeadline" placeholder="2027-01-13 23:59:59"></div>
-        <div class="field"><label>名额上限</label><input id="capacity" type="number" value="20"></div>
+        <div class="field"><label>名额上限</label><input id="capacity" type="number" min="1" value="20"></div>
       </div>
-      <button class="btn primary" id="createBtn">提交审核</button>
-    </div>
-  </div>
-</div>
+      <div class="field">
+        <label>活动介绍</label>
+        <textarea id="description" maxlength="500" placeholder="向学生介绍活动内容与亮点（选填，最多 500 字）"></textarea>
+      </div>
 
-<script src="assets/app.js?v=20270101"></script>
+      <div class="banner brand" style="margin:6px 0 14px">
+        <span>🔒</span>
+        <span><b>报名条件</b>：不填表示所有学生都可报名。设置后，学生报名、以及候补递补时，服务端都会严格校验对应条件，不符合者会被拒绝并写明原因。</span>
+      </div>
+      <div class="grid g2">
+        <div class="field">
+          <label>限校区（报名条件）</label>
+          <select id="eligibilityCampus">
+            <option value="">不限校区</option>
+            <option value="中心校区">仅限中心校区学生</option>
+            <option value="南校区">仅限南校区学生</option>
+            <option value="北校区">仅限北校区学生</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>兴趣标签要求（报名条件）</label>
+          <input id="eligibilityTag" maxlength="20" placeholder="如：篮球（留空表示不限）">
+        </div>
+      </div>
+
+      <div class="inline" style="margin-top:6px">
+        <button class="btn primary" type="submit" id="createBtn">提交审核</button>
+        <button class="btn" type="reset">清空</button>
+      </div>
+    </form>
+  </section>
+</main>
+
+<script src="assets/app.js?v=20270102"></script>
 <script>
-window.__init = function (u) { document.getElementById('who').textContent = u.name; loadActs(); };
+window.__init = function (u) {
+  document.getElementById('whoName').textContent = u.name;
+  document.getElementById('whoCampus').textContent = u.id + ' · ' + u.campus;
+  document.getElementById('avatar').textContent = (u.name || '主').slice(0, 1);
+  loadActs();
+};
 CA.guard('ORGANIZER');
 
 document.getElementById('tabs').addEventListener('click', function (e) {
   const b = e.target.closest('button'); if (!b) return;
   document.querySelectorAll('#tabs button').forEach(x => x.classList.remove('on'));
   b.classList.add('on');
-  ['acts','create'].forEach(t => document.getElementById('pane-' + t).classList.toggle('hidden', t !== b.dataset.t));
+  ['acts', 'create'].forEach(t => document.getElementById('pane-' + t).classList.toggle('hidden', t !== b.dataset.t));
 });
 
 async function loadActs() {
   try {
     const list = await CA.get('/api/organizer/activities');
-    let html = '<tr><th>活动</th><th>校区</th><th>时间</th><th>名额</th><th>状态</th><th>操作</th></tr>';
-    list.forEach(a => {
-      html += '<tr><td>' + CA.esc(a.title) + '</td><td>' + CA.esc(a.campus) + '</td>' +
-        '<td>' + CA.esc(a.startTime) + '</td><td>' + a.enrolled + '/' + a.capacity +
-        '（候补 ' + a.waiting + '）</td><td>' + CA.statusTag(a.status) + '</td><td>' +
-        '<button class="btn sm" onclick="showRoster(\'' + a.id + '\')">报名名单</button></td></tr>';
-    });
-    document.getElementById('actTable').innerHTML = html;
+    document.getElementById('actCount').textContent = '共 ' + list.length + ' 个活动';
+    const box = document.getElementById('actList');
+    if (!list.length) {
+      box.innerHTML = '<div class="empty"><b>还没有发布过活动</b>点击「发布新活动」开始。</div>';
+      return;
+    }
+    box.innerHTML = list.map(a => {
+      const usage = a.capacity > 0 ? Math.min(100, Math.round(a.enrolled / a.capacity * 100)) : 0;
+      const cond = (a.eligibilityCampus || a.eligibilityTag)
+        ? '<span class="tag warn">报名条件：' + CA.esc([a.eligibilityCampus ? '仅限' + a.eligibilityCampus : '', a.eligibilityTag ? '兴趣需含「' + a.eligibilityTag + '」' : ''].filter(Boolean).join('；')) + '</span>'
+        : '';
+      return '<div class="review-item">' +
+        '<div style="flex:1;min-width:0">' +
+          '<h3>' + CA.esc(a.title) + '</h3>' +
+          '<div class="inline" style="gap:6px">' +
+            '<span class="tag brand">' + CA.esc(a.category) + '</span>' +
+            '<span class="tag">' + CA.esc(a.campus) + '</span>' +
+            CA.statusTag(a.status) + cond +
+          '</div>' +
+          '<div class="review-meta">' +
+            '<span>' + CA.esc(a.startTime) + ' ~ ' + CA.esc((a.endTime || '').slice(11, 16)) + '</span>' +
+            (a.location ? '<span>' + CA.esc(a.location) + '</span>' : '') +
+            '<span>名额 ' + a.enrolled + '/' + a.capacity + ' · 候补 ' + a.waiting + '</span>' +
+          '</div>' +
+          '<div class="meter" style="margin-top:8px;max-width:320px"><span style="width:' + usage + '%"></span></div>' +
+        '</div>' +
+        '<div class="inline">' +
+          '<button class="btn sm" onclick="showRoster(\'' + a.id + '\')">报名名单</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
   } catch (e) { CA.toast(e.message, true); }
 }
 
 async function showRoster(id) {
   try {
     const d = await CA.get('/api/organizer/roster?activityId=' + encodeURIComponent(id));
-    let html = '<tr><th>学生</th><th>状态</th><th>候补序号</th><th>跳过原因</th></tr>';
-    d.roster.forEach(e => {
-      html += '<tr><td>' + CA.esc(e.studentId) + '</td><td>' + CA.stateTag(e.state) +
-        '</td><td>' + (e.queueNo || '-') + '</td><td>' + CA.esc(e.skipReason || '-') + '</td></tr>';
-    });
-    const w = window.open('', '_blank');
-    w.document.write('<html><head><meta charset="UTF-8"><title>报名名单</title>' +
-      '<link rel="stylesheet" href="/campus-activity/assets/app.css?v=20270101"></head><body><div class="wrap">' +
-      '<div class="card"><h2>' + CA.esc(d.activity.title) + ' — 报名名单</h2><table>' + html +
-      '</table></div></div></body></html>');
+    const a = d.activity;
+    let rows = '';
+    if (!d.roster.length) {
+      rows = '<tr><td colspan="4"><div class="empty"><b>还没有学生报名</b></div></td></tr>';
+    } else {
+      d.roster.forEach(e => {
+        rows += '<tr><td>' + CA.esc(e.studentId) + '</td><td>' + CA.stateTag(e.state) + '</td><td>' +
+          (e.queueNo || '—') + '</td><td>' + CA.esc(e.skipReason || '—') + '</td></tr>';
+      });
+    }
+    CA.openModal(
+      '<div class="modal-head"><div><h2>' + CA.esc(a.title) + ' · 报名名单</h2>' +
+      '<p>' + CA.esc(a.campus) + ' · ' + CA.esc(a.startTime) + ' · 名额 ' + a.enrolled + '/' + a.capacity + ' · 候补 ' + a.waiting + '</p></div>' +
+      '<button class="btn ghost sm" onclick="CA.closeModal()">关闭</button></div>' +
+      '<div class="table-wrap"><table><thead><tr><th>学生</th><th>状态</th><th>候补序号</th><th>跳过原因</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+    );
   } catch (e) { CA.toast(e.message, true); }
 }
 
-document.getElementById('createBtn').addEventListener('click', async function () {
+document.getElementById('createForm').addEventListener('submit', async function (e) {
+  e.preventDefault();
   const body = {
-    title: document.getElementById('title').value,
+    title: document.getElementById('title').value.trim(),
     category: document.getElementById('category').value,
     campus: document.getElementById('campus').value,
-    location: document.getElementById('location').value,
-    startTime: document.getElementById('startTime').value,
-    endTime: document.getElementById('endTime').value,
-    regDeadline: document.getElementById('regDeadline').value,
-    capacity: parseInt(document.getElementById('capacity').value, 10)
+    location: document.getElementById('location').value.trim(),
+    startTime: document.getElementById('startTime').value.trim(),
+    endTime: document.getElementById('endTime').value.trim(),
+    regDeadline: document.getElementById('regDeadline').value.trim(),
+    capacity: parseInt(document.getElementById('capacity').value, 10),
+    description: document.getElementById('description').value.trim(),
+    eligibilityCampus: document.getElementById('eligibilityCampus').value,
+    eligibilityTag: document.getElementById('eligibilityTag').value.trim()
   };
   try {
     await CA.post('/api/organizer/create', body);
-    CA.toast('已提交，等待管理员审核');
+    CA.toast('已提交，等待校区管理员审核');
+    this.reset();
     loadActs();
-  } catch (e) { CA.toast(e.message, true); }
+    document.querySelector('#tabs button[data-t="acts"]').click();
+  } catch (err) { CA.toast(err.message, true); }
 });
 </script>
 </body>
