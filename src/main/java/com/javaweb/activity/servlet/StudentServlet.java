@@ -66,6 +66,21 @@ public class StudentServlet extends HttpServlet {
                 RecommendService.saveTrace(me.id, activityId);
                 EnrollmentService.ApplyResult result = EnrollmentService.apply(activityId, me.id);
                 Api.ok(response, result);
+            } else if ("confirm".equals(action)) {
+                String activityId = Api.str(body, "activityId");
+                if (activityId.isEmpty()) {
+                    Api.error(response, 400, "缺少活动编号。");
+                    return;
+                }
+                Api.ok(response, EnrollmentService.confirmOffer(activityId, me.id));
+            } else if ("checkin".equals(action)) {
+                String activityId = Api.str(body, "activityId");
+                String code = Api.str(body, "code");
+                if (activityId.isEmpty()) {
+                    Api.error(response, 400, "缺少活动编号。");
+                    return;
+                }
+                Api.ok(response, EnrollmentService.checkin(activityId, me.id, code));
             } else {
                 Api.error(response, 404, "接口不存在。");
             }

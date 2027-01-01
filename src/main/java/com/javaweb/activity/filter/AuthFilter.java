@@ -83,6 +83,9 @@ public class AuthFilter implements Filter {
                 return;
             }
 
+            // 先推进活动/递补名额的生命周期（过期活动置 ENDED、超时未确认名额顺延），再处理业务
+            com.javaweb.activity.service.LifecycleService.tick();
+
             chain.doFilter(request, response);
         } finally {
             request.setAttribute(ATTR_STATUS, response.getStatus());

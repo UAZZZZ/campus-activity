@@ -2,6 +2,7 @@ package com.javaweb.activity.dao;
 
 import com.javaweb.activity.model.User;
 import com.javaweb.activity.util.DbUtil;
+import com.javaweb.activity.util.PasswordUtil;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -26,15 +27,20 @@ public final class UserDao {
         }
     }
 
-    /** 登录校验：返回带密码的用户，失败返回 null */
+    /** 登录校验：按账号取回加盐散列再常量时间比对，失败返回 null（不区分账号不存在/密码错误） */
     public static User findForLogin(String id, String password) throws SQLException {
-        String sql = "SELECT id,name,role,campus,enabled FROM sys_user WHERE id=? AND password=?";
+        String sql = "SELECT id,name,role,campus,enabled,password FROM sys_user WHERE id=?";
         try (Connection c = DbUtil.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, id);
-            ps.setString(2, password);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? map(rs) : null;
+                if (!rs.next()) {
+                    return null;
+                }
+                if (!PasswordUtil.verify(password, rs.getString("password"))) {
+                    return null;
+                }
+                return map(rs);
             }
         }
     }
@@ -77,13 +83,27 @@ public final class UserDao {
         }
     }
 
+    /** 修改密码：先校验旧密码散列，再写入新密码散列 */
     public static boolean changePassword(String id, String oldPwd, String newPwd) throws SQLException {
-        String sql = "UPDATE sys_user SET password=? WHERE id=? AND password=?";
+        String stored;
+        try (Connection c = DbUtil.getConnection();
+             PreparedStatement ps = c.prepareStatement("SELECT password FROM sys_user WHERE id=?")) {
+            ps.setString(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return false;
+                }
+                stored = rs.getString(1);
+            }
+        }
+        if (!PasswordUtil.verify(oldPwd, stored)) {
+            return false;
+        }
+        String sql = "UPDATE sys_user SET password=? WHERE id=?";
         try (Connection c = DbUtil.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, newPwd);
+            ps.setString(1, PasswordUtil.hash(newPwd));
             ps.setString(2, id);
-            ps.setString(3, oldPwd);
             return ps.executeUpdate() > 0;
         }
     }
@@ -93,7 +113,7 @@ public final class UserDao {
         try (Connection c = DbUtil.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, id);
-            ps.setString(2, password);
+            ps.setString(2, PasswordUtil.hash(password));
             ps.setString(3, name);
             ps.setString(4, role);
             ps.setString(5, campus);

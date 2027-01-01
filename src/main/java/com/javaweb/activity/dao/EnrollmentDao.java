@@ -14,6 +14,9 @@ import java.util.List;
 
 public final class EnrollmentDao {
 
+    /** 候补转正（OFFERED）后的确认期限（分钟） */
+    public static final int OFFER_TTL_MINUTES = 30;
+
     private EnrollmentDao() {
     }
 
@@ -56,7 +59,7 @@ public final class EnrollmentDao {
     /** 更新状态。CAS：仅当记录仍处于 expect 状态时生效，避免重复取消/重复递补 */
     public static boolean transition(Connection c, String activityId, String studentId,
                                      String expect, String next, String skipReason) throws SQLException {
-        String sql = "UPDATE enrollment SET state=?, skip_reason=?, updated_at=? "
+        String sql = "UPDATE enrollment SET state=?, skip_reason=?, offer_deadline=NULL, updated_at=? "
                 + "WHERE activity_id=? AND student_id=? AND state=?";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, next);
@@ -65,6 +68,55 @@ public final class EnrollmentDao {
             ps.setString(4, activityId);
             ps.setString(5, studentId);
             ps.setString(6, expect);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    /** 候补递补发放名额：WAITLISTED → OFFERED，并写入确认截止时间（默认 30 分钟） */
+    public static boolean offer(Connection c, String activityId, String studentId) throws SQLException {
+        String sql = "UPDATE enrollment SET state='OFFERED', skip_reason='', "
+                + "offer_deadline=DATE_ADD(NOW(), INTERVAL ? MINUTE), updated_at=NOW(3) "
+                + "WHERE activity_id=? AND student_id=? AND state='WAITLISTED'";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, OFFER_TTL_MINUTES);
+            ps.setString(2, activityId);
+            ps.setString(3, studentId);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    /** 学生确认名额：仅当处于 OFFERED 且未过期时 OFFERED → ENROLLED */
+    public static boolean confirm(Connection c, String activityId, String studentId) throws SQLException {
+        String sql = "UPDATE enrollment SET state='ENROLLED', offer_deadline=NULL, skip_reason='', updated_at=NOW(3) "
+                + "WHERE activity_id=? AND student_id=? AND state='OFFERED' AND offer_deadline >= NOW()";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, activityId);
+            ps.setString(2, studentId);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    /** 递补确认超时：OFFERED → EXPIRED（CAS 仅在仍为 OFFERED 且确实过期时生效） */
+    public static boolean expireOffer(Connection c, String activityId, String studentId) throws SQLException {
+        String sql = "UPDATE enrollment SET state='EXPIRED', skip_reason='超过确认时限未确认，名额已顺延', updated_at=NOW(3) "
+                + "WHERE activity_id=? AND student_id=? AND state='OFFERED' AND offer_deadline < NOW()";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, activityId);
+            ps.setString(2, studentId);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    /** 重新进入候补：取消/跳过/超时后再次报名候补时重置候补序号 */
+    public static boolean reWaitlist(Connection c, String activityId, String studentId,
+                                     String expectState, int queueNo) throws SQLException {
+        String sql = "UPDATE enrollment SET state='WAITLISTED', queue_no=?, skip_reason='', "
+                + "offer_deadline=NULL, updated_at=NOW(3) WHERE activity_id=? AND student_id=? AND state=?";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, queueNo);
+            ps.setString(2, activityId);
+            ps.setString(3, studentId);
+            ps.setString(4, expectState);
             return ps.executeUpdate() > 0;
         }
     }
@@ -79,6 +131,20 @@ public final class EnrollmentDao {
                 while (rs.next()) {
                     list.add(map(rs));
                 }
+            }
+        }
+        return list;
+    }
+
+    /** 已过期仍未确认的候补名额记录（由 LifecycleService 惰性清理并顺延） */
+    public static List<Enrollment> expiredOffers() throws SQLException {
+        String sql = "SELECT * FROM enrollment WHERE state='OFFERED' AND offer_deadline < NOW()";
+        List<Enrollment> list = new ArrayList<>();
+        try (Connection c = DbUtil.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                list.add(map(rs));
             }
         }
         return list;
@@ -99,8 +165,21 @@ public final class EnrollmentDao {
         return ids;
     }
 
+    /** 学生当前持有的、尚未开始的正式名额数（含待确认 offer），用于"同时最多 3 个名额"限制 */
+    public static int activeSeatCount(Connection c, String studentId) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM enrollment e JOIN activity a ON a.id=e.activity_id "
+                + "WHERE e.student_id=? AND e.state IN ('ENROLLED','OFFERED') AND a.start_time > NOW()";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, studentId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        }
+    }
+
     public static List<Enrollment> listByStudent(String studentId) throws SQLException {
-        String sql = "SELECT e.*, a.title AS activity_title, a.start_time, a.end_time, a.campus "
+        String sql = "SELECT e.*, a.title AS activity_title, a.start_time, a.end_time, a.campus, "
+                + "a.checkin_open AS checkin_open "
                 + "FROM enrollment e JOIN activity a ON a.id=e.activity_id "
                 + "WHERE e.student_id=? AND e.state<>'CANCELLED' ORDER BY a.start_time";
         List<Enrollment> list = new ArrayList<>();
@@ -114,6 +193,7 @@ public final class EnrollmentDao {
                     e.startTime = rs.getString("start_time");
                     e.endTime = rs.getString("end_time");
                     e.campus = rs.getString("campus");
+                    e.checkinOpen = rs.getInt("checkin_open") == 1;
                     list.add(e);
                 }
             }
@@ -122,9 +202,10 @@ public final class EnrollmentDao {
     }
 
     public static List<Enrollment> listByActivity(String activityId) throws SQLException {
-        String sql = "SELECT e.*, a.title AS activity_title FROM enrollment e "
-                + "JOIN activity a ON a.id=e.activity_id WHERE e.activity_id=? "
-                + "ORDER BY FIELD(e.state,'ENROLLED','WAITLISTED','SKIPPED','CANCELLED'), e.queue_no";
+        String sql = "SELECT e.*, a.title AS activity_title, u.name AS student_name, u.campus AS student_campus "
+                + "FROM enrollment e JOIN activity a ON a.id=e.activity_id "
+                + "LEFT JOIN sys_user u ON u.id=e.student_id WHERE e.activity_id=? "
+                + "ORDER BY FIELD(e.state,'ENROLLED','OFFERED','WAITLISTED','SKIPPED','EXPIRED','CANCELLED'), e.queue_no";
         List<Enrollment> list = new ArrayList<>();
         try (Connection c = DbUtil.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
@@ -133,6 +214,8 @@ public final class EnrollmentDao {
                 while (rs.next()) {
                     Enrollment e = map(rs);
                     e.activityTitle = rs.getString("activity_title");
+                    e.studentName = rs.getString("student_name");
+                    e.campus = rs.getString("student_campus");
                     list.add(e);
                 }
             }
@@ -150,6 +233,23 @@ public final class EnrollmentDao {
         }
     }
 
+    /** 现场签到：仅已报名且未签到者可签 */
+    public static boolean checkin(Connection c, String activityId, String studentId) throws SQLException {
+        String sql = "UPDATE enrollment SET attended=1, checkin_at=NOW(), updated_at=NOW(3) "
+                + "WHERE activity_id=? AND student_id=? AND state='ENROLLED' AND attended=0";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, activityId);
+            ps.setString(2, studentId);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    public static boolean checkin(String activityId, String studentId) throws SQLException {
+        try (Connection c = DbUtil.getConnection()) {
+            return checkin(c, activityId, studentId);
+        }
+    }
+
     private static Enrollment map(ResultSet rs) throws SQLException {
         Enrollment e = new Enrollment();
         e.id = rs.getInt("id");
@@ -158,6 +258,9 @@ public final class EnrollmentDao {
         e.state = rs.getString("state");
         e.queueNo = rs.getInt("queue_no");
         e.skipReason = rs.getString("skip_reason");
+        e.offerDeadline = rs.getString("offer_deadline");
+        e.attended = rs.getInt("attended") == 1;
+        e.checkinAt = rs.getString("checkin_at");
         e.createdAt = rs.getString("created_at");
         e.updatedAt = rs.getString("updated_at");
         return e;

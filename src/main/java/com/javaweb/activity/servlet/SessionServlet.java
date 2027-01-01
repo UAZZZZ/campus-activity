@@ -6,6 +6,7 @@ import com.javaweb.activity.filter.AuthFilter;
 import com.javaweb.activity.model.User;
 import com.javaweb.activity.util.Api;
 import com.javaweb.activity.util.BizException;
+import com.javaweb.activity.util.LoginGuard;
 
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.Cookie;
@@ -29,11 +30,20 @@ public class SessionServlet extends HttpServlet {
             com.google.gson.JsonObject body = Api.body(request);
             String id = Api.str(body, "id");
             String password = Api.str(body, "password");
-            User user = UserDao.findForLogin(id, password);
-            if (user == null) {
-                Api.error(response, 401, "账号或密码不正确。");
+            // 登录失败限流：连续失败 5 次锁定 5 分钟
+            long locked = LoginGuard.lockRemainingSeconds(id);
+            if (locked > 0) {
+                Api.error(response, 429, "登录失败次数过多，账号已临时锁定，请 "
+                        + ((locked + 59) / 60) + " 分钟后再试。");
                 return;
             }
+            User user = UserDao.findForLogin(id, password);
+            if (user == null) {
+                LoginGuard.fail(id);
+                Api.error(response, 401, "账号或密码不正确。连续输错 5 次将锁定 5 分钟。");
+                return;
+            }
+            LoginGuard.success(id);
             if (!user.enabled) {
                 Api.error(response, 401, "账号已被禁用。");
                 return;

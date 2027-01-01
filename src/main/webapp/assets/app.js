@@ -52,7 +52,8 @@
   function stateTag(state) {
     const map = {
       ENROLLED: ['ok', '已报名'], WAITLISTED: ['warn', '候补中'],
-      CANCELLED: ['', '已取消'], SKIPPED: ['bad', '已跳过']
+      OFFERED: ['brand', '待确认名额'], CANCELLED: ['', '已取消'],
+      SKIPPED: ['bad', '已跳过'], EXPIRED: ['', '已超时']
     };
     const t = map[state] || ['', state];
     return '<span class="tag ' + t[0] + '"><i class="dot"></i>' + t[1] + '</span>';
@@ -86,6 +87,54 @@
     if (mask) mask.classList.remove('open');
   }
 
+  /* ---------- 站内通知 ---------- */
+  async function refreshNotifications() {
+    const el = document.getElementById('caBellCount');
+    if (!el) return;
+    try {
+      const d = await get('/api/notifications');
+      if (d.unread > 0) {
+        el.textContent = d.unread > 99 ? '99+' : d.unread;
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    } catch (e) { }
+  }
+
+  async function openNotifications() {
+    try {
+      const d = await get('/api/notifications');
+      const items = d.items || [];
+      const rows = items.length
+        ? items.map(n =>
+          '<div class="notif-item' + (n.read ? '' : ' unread') + '">' +
+            '<div class="notif-title">' + esc(n.title) + '</div>' +
+            '<div class="notif-content">' + esc(n.content) + '</div>' +
+            '<div class="notif-time">' + esc((n.createdAt || '').slice(0, 19)) + '</div>' +
+          '</div>').join('')
+        : '<div class="empty"><b>暂无通知</b>审核结果、候补递补、活动取消等都会在这里提醒。</div>';
+      openModal(
+        '<div class="modal-head"><div><h2>消息通知</h2>' +
+        '<p>审核结果、候补递补、活动取消等重要事件</p></div>' +
+        '<button class="btn ghost sm" onclick="CA.closeModal()">关闭</button></div>' +
+        '<div class="notif-list">' + rows + '</div>' +
+        (d.unread > 0
+          ? '<div class="mt12"><button class="btn primary sm" onclick="CA.markNotificationsRead()">全部标记已读</button></div>'
+          : '')
+      );
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function markNotificationsRead() {
+    try {
+      await post('/api/notifications/read', {});
+      await refreshNotifications();
+      closeModal();
+      toast('已全部标记为已读');
+    } catch (e) { toast(e.message, true); }
+  }
+
   function guard(role) {
     get('/api/sessions').then(me => {
       if (role && me.role !== role) {
@@ -93,12 +142,13 @@
       } else {
         window.__me = me;
         if (window.__init) window.__init(me);
+        refreshNotifications();
       }
     }).catch(() => { location.href = 'index.html'; });
   }
 
   async function logout() {
-    try { await del('/api/sessions'); } catch (e) {}
+    try { await del('/api/sessions'); } catch (e) { }
     location.href = 'index.html';
   }
 
@@ -111,5 +161,9 @@
     spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3.5M12 17.5V21M3 12h3.5M17.5 12H21M5.6 5.6l2.5 2.5M15.9 15.9l2.5 2.5M18.4 5.6l-2.5 2.5M8.1 15.9l-2.5 2.5"/></svg>'
   };
 
-  window.CA = { api, get, post, put, del, toast, esc, stateTag, statusTag, guard, logout, openModal, closeModal, ICONS };
+  window.CA = {
+    api, get, post, put, del, toast, esc, stateTag, statusTag, guard, logout,
+    openModal, closeModal, ICONS,
+    refreshNotifications, openNotifications, markNotificationsRead
+  };
 })();

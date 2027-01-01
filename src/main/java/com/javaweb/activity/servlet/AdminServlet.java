@@ -2,6 +2,7 @@ package com.javaweb.activity.servlet;
 
 import com.javaweb.activity.dao.ActivityDao;
 import com.javaweb.activity.dao.LogDao;
+import com.javaweb.activity.dao.NotificationDao;
 import com.javaweb.activity.dao.RecommendDao;
 import com.javaweb.activity.dao.UserDao;
 import com.javaweb.activity.model.Activity;
@@ -64,6 +65,16 @@ public class AdminServlet extends HttpServlet {
                 case "users":
                     Api.ok(response, UserDao.listAll());
                     break;
+                case "export": {
+                    String exportId = Api.param(request, "activityId");
+                    Activity ea = ActivityDao.findById(exportId);
+                    if (ea == null) {
+                        Api.error(response, 404, "活动不存在。");
+                        return;
+                    }
+                    OrganizerServlet.writeCsv(response, exportId);
+                    return;
+                }
                 default:
                     Api.error(response, 404, "接口不存在。");
             }
@@ -81,8 +92,17 @@ public class AdminServlet extends HttpServlet {
             if ("review".equals(action)) {
                 String id = Api.str(body, "activityId");
                 String decision = Api.str(body, "decision");
+                String remark = Api.str(body, "remark");
                 if (!"PUBLISHED".equals(decision) && !"REJECTED".equals(decision)) {
                     Api.error(response, 400, "审核结论无效。");
+                    return;
+                }
+                if ("REJECTED".equals(decision) && remark.isEmpty()) {
+                    Api.error(response, 400, "驳回活动必须填写驳回原因，便于主办方修改。");
+                    return;
+                }
+                if (remark.length() > 200) {
+                    Api.error(response, 400, "审核意见不超过 200 字。");
                     return;
                 }
                 Activity a = ActivityDao.findById(id);
@@ -90,7 +110,18 @@ public class AdminServlet extends HttpServlet {
                     Api.error(response, 409, "活动不存在或不处于待审核状态。");
                     return;
                 }
-                ActivityDao.setStatus(id, decision);
+                if (remark.isEmpty()) {
+                    remark = "审核通过";
+                }
+                // 通过时生成 6 位现场签到码（已有则沿用），驳回也要记录驳回原因
+                String code = a.checkinCode == null || a.checkinCode.isEmpty()
+                        ? ActivityDao.newCheckinCode() : a.checkinCode;
+                ActivityDao.setReviewed(id, decision, remark, code);
+                NotificationDao.notify(a.organizerId,
+                        "PUBLISHED".equals(decision) ? "活动审核通过" : "活动被驳回",
+                        "PUBLISHED".equals(decision)
+                                ? "你发布的活动「" + a.title + "」已通过审核，已对学生开放报名。"
+                                : "你发布的活动「" + a.title + "」未通过审核，原因：" + remark);
                 Api.ok(response, ActivityDao.findById(id));
                 return;
             }
@@ -152,7 +183,9 @@ public class AdminServlet extends HttpServlet {
             m.put("published", scalar(c, "SELECT COUNT(*) FROM activity WHERE status='PUBLISHED'"));
             m.put("enrolled", scalar(c, "SELECT COUNT(*) FROM enrollment WHERE state='ENROLLED'"));
             m.put("waiting", scalar(c, "SELECT COUNT(*) FROM enrollment WHERE state='WAITLISTED'"));
+            m.put("offered", scalar(c, "SELECT COUNT(*) FROM enrollment WHERE state='OFFERED'"));
             m.put("skipped", scalar(c, "SELECT COUNT(*) FROM enrollment WHERE state='SKIPPED'"));
+            m.put("attended", scalar(c, "SELECT COUNT(*) FROM enrollment WHERE attended=1"));
             m.put("students", scalar(c, "SELECT COUNT(*) FROM sys_user WHERE role='STUDENT'"));
         }
         return m;
@@ -162,7 +195,8 @@ public class AdminServlet extends HttpServlet {
         Map<String, Object> m = new LinkedHashMap<>();
         List<Map<String, Object>> rows = new ArrayList<>();
         String sql = "SELECT a.id,a.title,a.campus,a.capacity,a.enrolled,a.waiting,a.status,"
-                + "(SELECT COUNT(*) FROM enrollment e WHERE e.activity_id=a.id AND e.state='ENROLLED') AS real_enrolled "
+                + "(SELECT COUNT(*) FROM enrollment e WHERE e.activity_id=a.id AND e.state='ENROLLED') AS real_enrolled,"
+                + "(SELECT COUNT(*) FROM enrollment e WHERE e.activity_id=a.id AND e.attended=1) AS attended "
                 + "FROM activity a ORDER BY a.start_time";
         try (Connection c = DbUtil.getConnection();
              PreparedStatement ps = c.prepareStatement(sql);
@@ -177,6 +211,7 @@ public class AdminServlet extends HttpServlet {
                 row.put("waiting", rs.getInt("waiting"));
                 row.put("status", rs.getString("status"));
                 row.put("realEnrolled", rs.getInt("real_enrolled"));
+                row.put("attended", rs.getInt("attended"));
                 rows.add(row);
             }
         }

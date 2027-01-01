@@ -23,6 +23,8 @@ public class Verify {
         testDuplicateApply();
         testDataOwnership();
         testEligibilityCondition();
+        testCheckin();
+        testLoginLock();
         System.out.println("\n=== 结果：" + passed + "/" + total + " 通过 ===");
     }
 
@@ -54,16 +56,22 @@ public class Verify {
                 "成功 " + enrolled + " / 候补 " + waiting + "；数据库 enrolled 恒为 1，绝不超额");
     }
 
-    /** 用例2：AC002 满员取消后，队首因时间冲突被跳过，递补给下一顺位 */
+    /** 用例2：AC002 满员取消后，队首因时间冲突被跳过，下一位获得待确认名额，确认后转为正式报名 */
     private static void testWaitlistPromotion() throws Exception {
         String admin = login("ADMIN", "admin123");
         String s1 = login("S001", "123456");
         post_raw("/api/student/cancel?activityId=AC002", "DELETE", "", s1);
         String roster = get("/api/admin/roster?activityId=AC002", admin);
         boolean skipped = roster.contains("S003") && roster.contains("SKIPPED") && roster.contains("时间冲突");
-        boolean promoted = roster.contains("S004") && roster.contains("ENROLLED");
-        report("用例2 候补递补跳过冲突者", skipped && promoted,
-                "S003 标记 SKIPPED 并写明冲突理由；S004 递补为 ENROLLED");
+        boolean offered = roster.contains("S004") && roster.contains("OFFERED");
+        // 候补递补为"待确认名额"：学生须在 30 分钟内确认才转为正式报名
+        String s4 = login("S004", "123456");
+        String confirm = post("/api/student/confirm", "{\"activityId\":\"AC002\"}", s4);
+        boolean confirmed = confirm.contains("\"state\":\"ENROLLED\"");
+        String roster2 = get("/api/admin/roster?activityId=AC002", admin);
+        boolean enrolled = roster2.contains("S004") && roster2.contains("ENROLLED");
+        report("用例2 候补递补跳过冲突者 + 待确认名额", skipped && offered && confirmed && enrolled,
+                "S003 标记 SKIPPED（时间冲突）；S004 先获得 OFFERED 待确认名额，确认后转为 ENROLLED");
     }
 
     /** 用例3：对 AC003 重复报名被拒 */
@@ -93,6 +101,37 @@ public class Verify {
         boolean passed = ok.contains("\"state\":\"ENROLLED\"");
         report("用例5 报名条件在服务端校验", blocked && passed,
                 "S001（中心校区）被拒：" + extractMessage(denied) + "；S006（南校区/兴趣含篮球）报名成功");
+    }
+
+    /** 用例6：现场签到——错码拒绝、正确签到成功、重复签到被拦截 */
+    private static void testCheckin() throws Exception {
+        String s2 = login("S002", "123456");
+        String wrong = post("/api/student/checkin", "{\"activityId\":\"AC002\",\"code\":\"000000\"}", s2);
+        String ok = post("/api/student/checkin", "{\"activityId\":\"AC002\",\"code\":\"572046\"}", s2);
+        String again = post("/api/student/checkin", "{\"activityId\":\"AC002\",\"code\":\"572046\"}", s2);
+        boolean rejected = wrong.contains("签到码不正确");
+        boolean success = ok.contains("CHECKED_IN");
+        boolean dup = again.contains("重复签到");
+        report("用例6 现场签到：错码拒绝、正确签到、重复签到拦截", rejected && success && dup,
+                "错码返回：" + extractMessage(wrong) + "；正确码：" + extractMessage(ok) + "；重复：" + extractMessage(again));
+    }
+
+    /** 用例7：同一账号连续 5 次密码错误后锁定 5 分钟（用不存在账号测试，不影响演示账号） */
+    private static void testLoginLock() throws Exception {
+        int last = 0;
+        for (int i = 0; i < 6; i++) {
+            last = loginStatus("NOBODY", "wrong" + i);
+        }
+        report("用例7 登录失败限流：连续失败后锁定", last == 429,
+                "连续 5 次输错密码后，第 6 次请求返回 HTTP " + last + "（锁定 5 分钟）");
+    }
+
+    private static int loginStatus(String id, String pwd) throws Exception {
+        HttpURLConnection conn = conn("/api/sessions", "POST", "");
+        conn.setDoOutput(true);
+        conn.getOutputStream().write(("{\"id\":\"" + id + "\",\"password\":\"" + pwd + "\"}")
+                .getBytes(StandardCharsets.UTF_8));
+        return conn.getResponseCode();
     }
 
     private static void report(String name, boolean ok, String detail) {
