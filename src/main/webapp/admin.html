@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>管理员 - 校园活动服务平台</title>
-<link rel="stylesheet" href="assets/app.css?v=20270102">
+<link rel="stylesheet" href="assets/app.css?v=20270103">
 </head>
 <body>
 
@@ -18,8 +18,10 @@
       <span class="role-pill">管理端</span>
     </div>
     <div class="topbar-right">
-      <div class="user-meta"><b id="whoName">管理员</b><span>ADMIN</span></div>
-      <span class="avatar">管</span>
+      <div class="user-chip">
+        <span class="avatar">管</span>
+        <div class="user-meta"><b id="whoName">管理员</b><span>ADMIN</span></div>
+      </div>
       <button class="btn ghost sm" onclick="location.reload()">刷新</button>
       <button class="btn danger sm" onclick="CA.logout()">退出</button>
     </div>
@@ -108,7 +110,7 @@
   </section>
 </main>
 
-<script src="assets/app.js?v=20270102"></script>
+<script src="assets/app.js?v=20270103"></script>
 <script>
 const ICO = {
   clipboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h4"/></svg>',

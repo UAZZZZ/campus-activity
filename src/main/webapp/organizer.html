@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>主办方 - 校园活动服务平台</title>
-<link rel="stylesheet" href="assets/app.css?v=20270102">
+<link rel="stylesheet" href="assets/app.css?v=20270103">
 </head>
 <body>
 
@@ -18,8 +18,10 @@
       <span class="role-pill">主办方端</span>
     </div>
     <div class="topbar-right">
-      <div class="user-meta"><b id="whoName">—</b><span id="whoCampus">—</span></div>
-      <span class="avatar" id="avatar">主</span>
+      <div class="user-chip">
+        <span class="avatar" id="avatar">主</span>
+        <div class="user-meta"><b id="whoName">—</b><span id="whoCampus">—</span></div>
+      </div>
       <button class="btn danger sm" onclick="CA.logout()">退出</button>
     </div>
   </div>
@@ -95,7 +97,7 @@
   </section>
 </main>
 
-<script src="assets/app.js?v=20270102"></script>
+<script src="assets/app.js?v=20270103"></script>
 <script>
 window.__init = function (u) {
   document.getElementById('whoName').textContent = u.name;

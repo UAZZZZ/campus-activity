@@ -4,7 +4,7 @@ setlocal
 set "CATALINA_HOME=D:\user\apache-tomcat-9.0.122"
 set "JAVA_HOME=D:\user\JDK8"
 
-cd /d "%~dp0.."
+cd /d "%~dp0"
 call mvn.cmd clean package -q
 if errorlevel 1 (
   echo [ERROR] Maven build failed.
