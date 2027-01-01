@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>学生 - 校园活动服务平台</title>
-<link rel="stylesheet" href="assets/app.css?v=20270104">
+<link rel="stylesheet" href="assets/app.css?v=20270105">
 </head>
 <body>
 
@@ -105,7 +105,7 @@
   </section>
 </main>
 
-<script src="assets/app.js?v=20270104"></script>
+<script src="assets/app.js?v=20270105"></script>
 <script>
 let me;
 let interests = [];
@@ -297,19 +297,22 @@ async function loadMine() {
       }
 
       let ck = '<span class="muted small">—</span>';
+      const started = e.startTime && new Date(e.startTime.replace(' ', 'T')).getTime() <= Date.now();
       if (e.state === 'ENROLLED') {
         if (e.attended) {
           ck = '<span class="tag ok">已签到</span>' +
             (e.checkinAt ? '<div class="muted small">' + CA.esc(e.checkinAt.slice(5, 16)) + '</div>' : '');
         } else if (e.checkinOpen) {
           ck = '<button class="btn sm" onclick="openCheckin(\'' + e.activityId + '\')">签到</button>';
+        } else if (started) {
+          ck = '<span class="muted small">未签到</span>';
         } else {
           ck = '<span class="muted small">未开启</span>';
         }
       }
 
       let ops = '<span class="muted small">—</span>';
-      if (e.state === 'ENROLLED' || e.state === 'WAITLISTED') {
+      if ((e.state === 'ENROLLED' || e.state === 'WAITLISTED') && !started) {
         ops = '<button class="btn sm danger" onclick="cancel(\'' + e.activityId + '\')">' +
           (e.state === 'ENROLLED' ? '取消报名' : '退出候补') + '</button>';
       } else if (e.state === 'OFFERED') {

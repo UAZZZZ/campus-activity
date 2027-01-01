@@ -2,6 +2,7 @@
 -- 多校区校园活动推荐与名额分配系统 - 初始化脚本
 -- 反复执行可重置演示数据（DROP + CREATE）
 -- 演示数据的时间均以「导入当天」为基准按天偏移，任何时候导入都能演示
+-- 演示数据覆盖了：各活动状态 / 各报名状态 / 各校区 / 各类报名条件 / 并发抢名额 / 候补递补 / 签到 / 冷启动 / 名额上限等场景
 -- ============================================================
 DROP DATABASE IF EXISTS campus_activity;
 CREATE DATABASE campus_activity DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
@@ -122,67 +123,222 @@ CREATE TABLE operation_log (
 
 -- ===================== 演示数据 =====================
 -- 演示密码：ADMIN=admin123，其余账号=123456（库中存的是 salt:sha256 哈希）
-INSERT INTO sys_user(id,password,name,role,campus) VALUES
-    ('ADMIN','abc5896be9e427a0:99a3db76ef607ea631133af4c6d24341ce87927f461c994073cf295b986f0856','校区管理员','ADMIN','中心校区'),
-    ('O001','e4569c443fdb92fb:327d8f78c852c63b9887e438c5cd00427003f1cfbe10a8d43d765d377bd67611','张老师','ORGANIZER','中心校区'),
-    ('O002','4da163006587f840:f07b35bfa513c826fd0cc4835ab8f0738996cc82cb0d4ebd52bdb878b4aa90f3','李老师','ORGANIZER','南校区'),
-    ('S001','fc5783fa2558beaf:95af20f20c6cb3bb0b1f5227cabf087b2c7efea2e2288ea66155acea8dcb7ca6','陈一鸣','STUDENT','中心校区'),
-    ('S002','efc2f3a0f57fa92e:48a2ae05ca969d15ba99968ce3e5c64f5a1005226f06cc743853f36a058b4a45','林晓','STUDENT','中心校区'),
-    ('S003','0ecc86fdc1dd6230:37ef892f9659aac81d1c8434950e7d11a44a5ec6beb56de1fa75a9ebaf657ae9','王梓','STUDENT','南校区'),
-    ('S004','d5ffa6dae1734195:0f4945515ba735f4d7ad7068f83bb3490b27b7ab290064a47fd4301ab2c9492d','赵可','STUDENT','北校区'),
-    ('S005','01026df032aa39ad:45dbf537fa559e08e4ba67849404996eeb7f02a37b2edffe778d8b5003ff12c7','孙悦','STUDENT','中心校区'),
-    ('S006','66c29f5ecb5b260a:65c76d1bf7743730a13781a838f947658bacec76a77f077c4416593469ba8786','周航','STUDENT','南校区');
+INSERT INTO sys_user(id,password,name,role,campus,enabled) VALUES
+    ('ADMIN','abc5896be9e427a0:99a3db76ef607ea631133af4c6d24341ce87927f461c994073cf295b986f0856','校区管理员','ADMIN','中心校区',1),
+    ('O001','e4569c443fdb92fb:327d8f78c852c63b9887e438c5cd00427003f1cfbe10a8d43d765d377bd67611','张老师','ORGANIZER','中心校区',1),
+    ('O002','4da163006587f840:f07b35bfa513c826fd0cc4835ab8f0738996cc82cb0d4ebd52bdb878b4aa90f3','李老师','ORGANIZER','南校区',1),
+    ('O003','ebefc74de8454d3c:c0913b9f8143b07cce5b67b92333ba07f53a7acbb0b233e77ea14bde098fc867','王老师','ORGANIZER','北校区',1),
+    ('S001','fc5783fa2558beaf:95af20f20c6cb3bb0b1f5227cabf087b2c7efea2e2288ea66155acea8dcb7ca6','陈一鸣','STUDENT','中心校区',1),
+    ('S002','efc2f3a0f57fa92e:48a2ae05ca969d15ba99968ce3e5c64f5a1005226f06cc743853f36a058b4a45','林晓','STUDENT','中心校区',1),
+    ('S003','0ecc86fdc1dd6230:37ef892f9659aac81d1c8434950e7d11a44a5ec6beb56de1fa75a9ebaf657ae9','王梓','STUDENT','南校区',1),
+    ('S004','d5ffa6dae1734195:0f4945515ba735f4d7ad7068f83bb3490b27b7ab290064a47fd4301ab2c9492d','赵可','STUDENT','北校区',1),
+    ('S005','01026df032aa39ad:45dbf537fa559e08e4ba67849404996eeb7f02a37b2edffe778d8b5003ff12c7','孙悦','STUDENT','中心校区',1),
+    ('S006','66c29f5ecb5b260a:65c76d1bf7743730a13781a838f947658bacec76a77f077c4416593469ba8786','周航','STUDENT','南校区',1),
+    ('S007','78db925fbedcc29a:c8b84a5fa2d0349386177dfb1cccb88d448151286c77dadd43bd2763654d5f9c','吴桐','STUDENT','北校区',1),
+    ('S008','2d4b85bc6c0c47ba:4a08bb3fb5a918f3c6d2130557da70ec848d51cb5ddc15cb58b220a38f5b7793','郑好','STUDENT','中心校区',1),
+    ('S009','0b13d5ff7516cb50:ca93a41accca4b78708a7fa6a99f0a9ab8a3b42191900d6eeecfddbcd88db7e6','李想','STUDENT','中心校区',1),
+    ('S010','b6d2c4a99a253194:c09e3acfbcb249f8ec651fc6f42f6354c783cbcd396b24fd15989d0626a5e4a4','郑凯','STUDENT','南校区',1),
+    ('S011','db62a42ecb0587d1:b112fec80f8f0d4b023b75ad75c08d58f94c86ea4803ba7b2b0545cd09e457db','刘星','STUDENT','中心校区',0);
 
+-- 学生画像：S007 故意留空（演示冷启动按热度兜底）；S011 已禁用
 INSERT INTO student_profile(student_id,interests,free_slots) VALUES
-    ('S001','竞赛,编程,人工智能','SAT-AM,SUN-AFT'),
-    ('S002','讲座,文学,音乐','SAT-AM,SAT-AFT'),
-    ('S003','竞赛,编程','SAT-AM'),
-    ('S004','文体,篮球,音乐','SUN-AFT'),
+    ('S001','竞赛,编程,人工智能','SAT-AM,SAT-AFT,SUN-AM,SUN-AFT'),
+    ('S002','讲座,文学,音乐','SAT-AM,SAT-AFT,SUN-AFT'),
+    ('S003','竞赛,编程','SAT-AM,MON-AFT'),
+    ('S004','文体,篮球,音乐','SUN-AM,SUN-AFT'),
     ('S005','人工智能,编程,讲座','SAT-AM,SUN-AFT'),
-    ('S006','文体,篮球','SUN-AFT');
+    ('S006','文体,篮球','SUN-AFT'),
+    ('S007','',''),
+    ('S008','摄影,讲座,文学','SAT-AM,SAT-AFT'),
+    ('S009','摄影,文体,讲座','SAT-AM,SUN-AFT'),
+    ('S010','文体,篮球','SUN-AM,SUN-AFT'),
+    ('S011','','');
 
--- 活动时间以导入当天为基准偏移：AC001 用于并发抢名额；AC002 用于候补递补 + 签到；
--- AC003 普通活动；AC004 带报名条件；AC005 待审核；AC006 与 AC002 时间冲突（用于演示递补跳过）
-INSERT INTO activity(id,organizer_id,title,category,campus,location,start_time,end_time,reg_deadline,capacity,description,eligibility_campus,eligibility_tag,checkin_code,checkin_open,enrolled,waiting,status,version) VALUES
+-- 活动（时间以导入当天为基准偏移）：
+--   AC001 并发抢名额（1 个名额，初始无人报名）
+--   AC002 满员 + 候补队列（候补含时间冲突者，用于递补跳过）+ 签到已开启
+--   AC003 普通文体活动（活跃报名）
+--   AC004 报名条件：限南校区 + 兴趣需含「篮球」
+--   AC005 待审核（限中心校区）
+--   AC006 竞赛（与 AC002 时间冲突，用于递补跳过）
+--   AC007 已结束（有签到记录，用于到场统计）
+--   AC008 已取消（报名记录已清退为「已取消」）
+--   AC009 已驳回（带驳回原因）
+--   AC010 报名条件：限中心校区 + 兴趣需含「摄影」
+--   AC011 满员 + 候补中 + 一位学生持有待确认名额（OFFERED）+ 一条被跳过记录
+--   AC012 北校区活动（北校区主办方发布）
+--   AC013 满员 + 候补 + 历史确认超时（EXPIRED）记录
+--   AC014 名额充裕的文体活动
+--   AC015 报名已截止但活动未开始（学生推荐不再出现，主办方/管理端可见）
+--   AC016 待审核（北校区主办方提交，限北校区 + 兴趣需含「摄影」）
+INSERT INTO activity(id,organizer_id,title,category,campus,location,start_time,end_time,reg_deadline,capacity,
+                     description,eligibility_campus,eligibility_tag,review_remark,checkin_code,checkin_open,
+                     enrolled,waiting,status,version) VALUES
     ('AC001','O001','人工智能前沿讲座','讲座','中心校区','图书馆报告厅',
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 2 DAY), '09:00:00'),
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 2 DAY), '11:00:00'),
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '23:59:59'),
-        1,'邀请人工智能方向教授分享前沿进展与行业应用。','','','318492',0,0,0,'PUBLISHED',0),
+        1,'邀请人工智能方向教授分享前沿进展与行业应用。','','','','318492',0,0,0,'PUBLISHED',0),
     ('AC002','O001','校园程序设计竞赛','竞赛','中心校区','信息楼301',
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 3 DAY), '09:00:00'),
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 3 DAY), '12:00:00'),
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 2 DAY), '23:59:59'),
-        2,'面向全校学生的个人程序设计竞赛，现场上机。','','','572046',1,2,2,'PUBLISHED',0),
+        2,'面向全校学生的个人程序设计竞赛，现场上机，名额有限。','','','','572046',1,2,3,'PUBLISHED',0),
     ('AC003','O002','校园歌手大赛','文体','南校区','大学生活动中心',
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 4 DAY), '14:00:00'),
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 4 DAY), '17:00:00'),
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 3 DAY), '23:59:59'),
-        30,'校园歌手大赛初赛，欢迎围观。','','','903517',0,0,0,'PUBLISHED',0),
+        30,'校园歌手大赛初赛，欢迎围观。','','','','903517',0,2,0,'PUBLISHED',0),
     ('AC004','O002','篮球技巧训练营','文体','南校区','体育馆',
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 5 DAY), '09:00:00'),
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 5 DAY), '11:00:00'),
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 4 DAY), '23:59:59'),
-        20,'运球、投篮与对抗技巧集中训练，需对篮球感兴趣。','南校区','篮球','246813',0,0,0,'PUBLISHED',0),
+        20,'运球、投篮与对抗技巧集中训练，需对篮球感兴趣。','南校区','篮球','','246813',0,1,0,'PUBLISHED',0),
     ('AC005','O001','创新创业分享会','讲座','中心校区','教学楼A101',
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 6 DAY), '15:00:00'),
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 6 DAY), '17:00:00'),
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 5 DAY), '23:59:59'),
-        15,'创业校友分享项目孵化经验，仅限中心校区学生。','中心校区','','759130',0,0,0,'PENDING',0),
+        15,'创业校友分享项目孵化经验，仅限中心校区学生。','中心校区','','','',0,0,0,'PENDING',0),
     ('AC006','O002','数据结构专题赛','竞赛','南校区','信息楼205',
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 3 DAY), '09:30:00'),
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 3 DAY), '11:30:00'),
         TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 2 DAY), '23:59:59'),
-        10,'数据结构与算法专题竞赛，个人赛。','','','468215',1,1,0,'PUBLISHED',0);
+        10,'数据结构与算法专题竞赛，个人赛。','','','','468215',0,3,0,'PUBLISHED',0),
+    ('AC007','O003','校园马拉松','文体','北校区','北校区田径场',
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL -1 DAY), '08:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL -1 DAY), '12:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL -2 DAY), '23:59:59'),
+        50,'秋季校园马拉松，完赛发放纪念奖牌。','','','','135790',0,6,0,'ENDED',0),
+    ('AC008','O002','露天电影夜','文体','南校区','南校区操场',
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 7 DAY), '19:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 7 DAY), '21:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 6 DAY), '23:59:59'),
+        30,'露天电影放映，因天气原因活动已取消。','','','','',0,0,0,'CANCELLED',0),
+    ('AC009','O001','电子竞技大赛','竞赛','中心校区','信息楼401',
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 8 DAY), '14:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 8 DAY), '18:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 7 DAY), '23:59:59'),
+        16,'校园电子竞技联赛，五人对战。','中心校区','','场地与中心校区期末考试安排冲突，请调整时间与场地后重新提交。','',0,0,0,'REJECTED',0),
+    ('AC010','O001','校园摄影作品展','社团','中心校区','艺术楼展厅',
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 5 DAY), '14:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 5 DAY), '16:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 4 DAY), '23:59:59'),
+        12,'校园摄影作品征集与展览，需对摄影感兴趣。','中心校区','摄影','','802468',0,1,0,'PUBLISHED',0),
+    ('AC011','O001','英语演讲比赛','竞赛','中心校区','外语楼语音室',
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 5 DAY), '14:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 5 DAY), '16:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 4 DAY), '23:59:59'),
+        2,'英语演讲比赛决赛，限中心校区学生。','中心校区','','','660318',0,2,1,'PUBLISHED',0),
+    ('AC012','O003','北校区社团招新市集','社团','北校区','北校区学生活动中心',
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 4 DAY), '09:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 4 DAY), '11:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 3 DAY), '23:59:59'),
+        40,'各社团现场招新，欢迎北校区同学参加。','','','','204681',0,2,0,'PUBLISHED',0),
+    ('AC013','O001','职场礼仪讲座','讲座','中心校区','学术报告厅',
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 6 DAY), '09:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 6 DAY), '11:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 5 DAY), '23:59:59'),
+        2,'职场沟通与礼仪规范分享，名额有限。','','','','771122',0,2,1,'PUBLISHED',0),
+    ('AC014','O002','迎新文艺晚会','文体','中心校区','大学生活动中心',
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 9 DAY), '19:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 9 DAY), '21:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 8 DAY), '23:59:59'),
+        100,'迎新文艺晚会，歌舞、乐器、小品轮番上演。','','','','889911',0,2,0,'PUBLISHED',0),
+    ('AC015','O002','创意市集','社团','南校区','南校区学生广场',
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '10:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '16:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL -1 DAY), '23:59:59'),
+        20,'学生手作与创意摊位市集，报名已截止。','','','','556677',0,2,0,'PUBLISHED',0),
+    ('AC016','O003','北校区摄影大赛','社团','北校区','北校区美术馆',
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 7 DAY), '14:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 7 DAY), '16:00:00'),
+        TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 6 DAY), '23:59:59'),
+        30,'北校区摄影作品评选与展出，需对摄影感兴趣。','北校区','摄影','','',0,0,0,'PENDING',0);
 
--- AC002 满员：S001、S002 已报名；候补队列 S003（与 AC006 时间冲突，递补时被跳过）、S004（有资格，递补时获得待确认名额）
-INSERT INTO enrollment(activity_id,student_id,state,queue_no,skip_reason) VALUES
-    ('AC002','S001','ENROLLED',0,''),
-    ('AC002','S002','ENROLLED',0,''),
-    ('AC002','S003','WAITLISTED',1,''),
-    ('AC002','S004','WAITLISTED',2,''),
-    ('AC006','S003','ENROLLED',0,'');
+-- ===================== 报名记录（覆盖全部 6 种状态） =====================
+-- 状态说明：ENROLLED 已报名 / WAITLISTED 候补中 / OFFERED 待确认名额 / SKIPPED 递补跳过 / EXPIRED 确认超时 / CANCELLED 已取消
+INSERT INTO enrollment(activity_id,student_id,state,queue_no,skip_reason,offer_deadline,attended,checkin_at) VALUES
+    -- AC002 已满员：2 个正式名额，候补队列 S003(1，与 AC006 时间冲突)、S004(2)、S008(3)
+    ('AC002','S001','ENROLLED',0,'',NULL,0,NULL),
+    ('AC002','S002','ENROLLED',0,'',NULL,0,NULL),
+    ('AC002','S003','WAITLISTED',1,'',NULL,0,NULL),
+    ('AC002','S004','WAITLISTED',2,'',NULL,0,NULL),
+    ('AC002','S008','WAITLISTED',3,'',NULL,0,NULL),
+    -- AC003 歌手大赛：普通报名
+    ('AC003','S004','ENROLLED',0,'',NULL,0,NULL),
+    ('AC003','S010','ENROLLED',0,'',NULL,0,NULL),
+    -- AC004 篮球训练营（限南校区 + 兴趣篮球）：S010 符合条件
+    ('AC004','S010','ENROLLED',0,'',NULL,0,NULL),
+    -- AC006 数据结构专题赛：S003 已报名（与 AC002 时间冲突，递补 AC002 时会被跳过）
+    ('AC006','S003','ENROLLED',0,'',NULL,0,NULL),
+    ('AC006','S009','ENROLLED',0,'',NULL,0,NULL),
+    ('AC006','S010','ENROLLED',0,'',NULL,0,NULL),
+    -- AC007 已结束的校园马拉松：6 人报名，其中 4 人已现场签到
+    ('AC007','S001','ENROLLED',0,'',NULL,1,TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL -1 DAY), '08:05:00')),
+    ('AC007','S004','ENROLLED',0,'',NULL,1,TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL -1 DAY), '08:12:00')),
+    ('AC007','S006','ENROLLED',0,'',NULL,0,NULL),
+    ('AC007','S008','ENROLLED',0,'',NULL,1,TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL -1 DAY), '08:20:00')),
+    ('AC007','S009','ENROLLED',0,'',NULL,0,NULL),
+    ('AC007','S010','ENROLLED',0,'',NULL,1,TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL -1 DAY), '08:31:00')),
+    -- AC008 已取消的活动：原报名/候补记录全部转为「已取消」，并写明原因
+    ('AC008','S001','CANCELLED',0,'主办方取消活动',NULL,0,NULL),
+    ('AC008','S003','CANCELLED',0,'主办方取消活动',NULL,0,NULL),
+    ('AC008','S004','CANCELLED',0,'主办方取消活动',NULL,0,NULL),
+    ('AC008','S006','CANCELLED',0,'主办方取消活动',NULL,0,NULL),
+    -- AC010 校园摄影作品展（限中心校区 + 兴趣摄影）：S008 已报名
+    ('AC010','S008','ENROLLED',0,'',NULL,0,NULL),
+    -- AC011 英语演讲比赛：S005 已报名；S001 持有待确认名额（OFFERED，展示确认/放弃）；S002 候补第 1；S006 因不符合限校区条件被跳过
+    ('AC011','S001','OFFERED',0,'',DATE_ADD(NOW(), INTERVAL 8 HOUR),0,NULL),
+    ('AC011','S002','WAITLISTED',1,'',NULL,0,NULL),
+    ('AC011','S005','ENROLLED',0,'',NULL,0,NULL),
+    ('AC011','S006','SKIPPED',0,'不符合报名条件：本活动仅限中心校区学生报名，跳过递补',NULL,0,NULL),
+    -- AC012 北校区社团招新市集
+    ('AC012','S004','ENROLLED',0,'',NULL,0,NULL),
+    ('AC012','S009','ENROLLED',0,'',NULL,0,NULL),
+    -- AC013 职场礼仪讲座（满员 2/2）：S005、S008 已报名；S002 候补第 1；S006 曾获名额但超时未确认（EXPIRED）
+    ('AC013','S002','WAITLISTED',1,'',NULL,0,NULL),
+    ('AC013','S005','ENROLLED',0,'',NULL,0,NULL),
+    ('AC013','S006','EXPIRED',0,'超过确认时限未确认，名额已顺延',NULL,0,NULL),
+    ('AC013','S008','ENROLLED',0,'',NULL,0,NULL),
+    -- AC014 迎新文艺晚会
+    ('AC014','S006','ENROLLED',0,'',NULL,0,NULL),
+    ('AC014','S009','ENROLLED',0,'',NULL,0,NULL),
+    -- AC015 创意市集（报名已截止）
+    ('AC015','S003','ENROLLED',0,'',NULL,0,NULL),
+    ('AC015','S008','ENROLLED',0,'',NULL,0,NULL);
 
--- 一条演示通知：学生端顶栏铃铛有未读角标
-INSERT INTO notification(user_id,title,content) VALUES
-    ('S001','欢迎使用校园活动服务平台','完善兴趣画像与空闲时段后，「个性化推荐」会按你的兴趣、校区、空闲时间排序；推荐靠前不代表有资格，报名时仍会校验报名条件、时间冲突与名额。');
+-- ===================== 站内通知 =====================
+-- 未读（read_flag=0）会在顶栏铃铛显示角标；已读=1
+INSERT INTO notification(user_id,title,content,read_flag,created_at) VALUES
+    ('S001','欢迎使用校园活动服务平台','完善兴趣画像与空闲时段后，「个性化推荐」会按你的兴趣、校区、空闲时间排序；推荐靠前不代表有资格，报名时仍会校验报名条件、时间冲突与名额。',0,DATE_SUB(NOW(), INTERVAL 2 DAY)),
+    ('S001','候补递补待确认','你候补的活动「英语演讲比赛」已获得名额，请在 30 分钟内确认，逾期名额将顺延给下一位候补同学。',0,DATE_SUB(NOW(), INTERVAL 1 HOUR)),
+    ('S001','活动取消通知','你报名/候补的活动「露天电影夜」已被主办方取消，无需到现场参加。',1,DATE_SUB(NOW(), INTERVAL 1 DAY)),
+    ('S002','欢迎使用校园活动服务平台','完善兴趣画像与空闲时段后，「个性化推荐」会按你的兴趣、校区、空闲时间排序；推荐靠前不代表有资格，报名时仍会校验报名条件、时间冲突与名额。',1,DATE_SUB(NOW(), INTERVAL 2 DAY)),
+    ('S003','活动取消通知','你报名/候补的活动「露天电影夜」已被主办方取消，无需到现场参加。',0,DATE_SUB(NOW(), INTERVAL 1 DAY)),
+    ('S004','活动取消通知','你报名/候补的活动「露天电影夜」已被主办方取消，无需到现场参加。',1,DATE_SUB(NOW(), INTERVAL 1 DAY)),
+    ('S006','名额确认超时','你获得的「职场礼仪讲座」递补名额因超过 30 分钟未确认已失效，名额已顺延给下一位候补同学。',0,DATE_SUB(NOW(), INTERVAL 6 HOUR)),
+    ('S006','候补递补被跳过','你候补的活动「英语演讲比赛」在递补复核时被跳过：不符合报名条件：本活动仅限中心校区学生报名，跳过递补。',1,DATE_SUB(NOW(), INTERVAL 1 DAY)),
+    ('S008','欢迎使用校园活动服务平台','完善兴趣画像与空闲时段后，「个性化推荐」会按你的兴趣、校区、空闲时间排序；推荐靠前不代表有资格，报名时仍会校验报名条件、时间冲突与名额。',0,DATE_SUB(NOW(), INTERVAL 2 DAY)),
+    ('S010','欢迎使用校园活动服务平台','完善兴趣画像与空闲时段后，「个性化推荐」会按你的兴趣、校区、空闲时间排序；推荐靠前不代表有资格，报名时仍会校验报名条件、时间冲突与名额。',1,DATE_SUB(NOW(), INTERVAL 2 DAY)),
+    ('O001','活动审核通过','你发布的活动「校园程序设计竞赛」已通过审核，已对学生开放报名。',1,DATE_SUB(NOW(), INTERVAL 3 DAY)),
+    ('O001','活动审核通过','你发布的活动「英语演讲比赛」已通过审核，已对学生开放报名。',1,DATE_SUB(NOW(), INTERVAL 2 DAY)),
+    ('O001','活动被驳回','你发布的活动「电子竞技大赛」未通过审核，原因：场地与中心校区期末考试安排冲突，请调整时间与场地后重新提交。',0,DATE_SUB(NOW(), INTERVAL 1 DAY)),
+    ('O002','活动审核通过','你发布的活动「校园歌手大赛」已通过审核，已对学生开放报名。',1,DATE_SUB(NOW(), INTERVAL 3 DAY)),
+    ('O002','活动审核通过','你发布的活动「篮球技巧训练营」已通过审核，已对学生开放报名。',1,DATE_SUB(NOW(), INTERVAL 2 DAY)),
+    ('O002','活动审核通过','你发布的活动「数据结构专题赛」已通过审核，已对学生开放报名。',1,DATE_SUB(NOW(), INTERVAL 2 DAY)),
+    ('O003','活动审核通过','你发布的活动「北校区社团招新市集」已通过审核，已对学生开放报名。',0,DATE_SUB(NOW(), INTERVAL 2 DAY)),
+    ('O003','活动审核通过','你发布的活动「迎新文艺晚会」已通过审核，已对学生开放报名。',1,DATE_SUB(NOW(), INTERVAL 2 DAY)),
+    ('O003','活动审核通过','你发布的活动「校园马拉松」已通过审核，已对学生开放报名。',1,DATE_SUB(NOW(), INTERVAL 3 DAY));
+
+-- ===================== 推荐打分留痕（三维得分示例，供管理端「推荐依据」查看） =====================
+INSERT INTO recommend_trace(student_id,activity_id,interest_score,campus_score,time_score,total_score,reason) VALUES
+    ('S001','AC001',50,30,0,80,'推荐依据：匹配兴趣「人工智能」；同校区便利'),
+    ('S001','AC002',50,30,0,80,'推荐依据：匹配兴趣「竞赛」；同校区便利'),
+    ('S001','AC006',50,0,0,50,'推荐依据：匹配兴趣「竞赛」'),
+    ('S001','AC010',0,30,0,30,'推荐依据：同校区便利'),
+    ('S002','AC001',50,30,0,80,'推荐依据：匹配兴趣「讲座」；同校区便利'),
+    ('S002','AC013',50,30,0,80,'推荐依据：匹配兴趣「讲座」；同校区便利'),
+    ('S004','AC012',0,30,0,30,'推荐依据：同校区便利'),
+    ('S008','AC010',50,30,0,80,'推荐依据：匹配兴趣「摄影」；同校区便利'),
+    ('S009','AC012',0,0,0,0,'推荐依据：暂无明显匹配，可按兴趣自行浏览'),
+    ('S010','AC004',50,30,0,80,'推荐依据：匹配兴趣「篮球」；同校区便利');
