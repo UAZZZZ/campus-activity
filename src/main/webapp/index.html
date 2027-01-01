@@ -3,31 +3,77 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>登录 - 校园活动推荐与名额分配平台</title>
-<link rel="stylesheet" href="assets/app.css?v=20270101">
+<title>登录 - 校园活动服务平台</title>
+<link rel="stylesheet" href="assets/app.css?v=20270102">
 </head>
 <body>
-<div class="login-box">
-  <div class="card">
-    <h1>校园活动服务平台</h1>
-    <p class="sub">多校区活动推荐 · 报名与候补递补</p>
-    <form id="f">
-      <div class="field"><label>账号</label><input id="id" autocomplete="username" placeholder="请输入账号"></div>
-      <div class="field"><label>密码</label><input id="pwd" type="password" autocomplete="current-password" placeholder="请输入密码"></div>
-      <button class="btn primary" style="width:100%" type="submit">登录</button>
-    </form>
-    <div class="role-hint">
-      <b>演示账号</b><br>
-      学生 S001 / 123456 · 主办方 O001 / 123456 · 管理员 ADMIN / admin123
+<div class="auth">
+  <aside class="auth-left">
+    <div class="auth-brand">
+      <span class="brand-logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4z"/><path d="M8 10h8M8 14h5"/></svg>
+      </span>
+      校园活动服务平台
     </div>
-  </div>
+
+    <div class="auth-hero">
+      <h1>找到合适的活动，<br>把名额分给对的人。</h1>
+      <p>多校区活动从发布、审核、个性化推荐，到报名、候补与递补的完整业务闭环。</p>
+      <div class="auth-feats">
+        <div class="auth-feat">
+          <span class="ico">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3.5M12 17.5V21M3 12h3.5M17.5 12H21M5.6 5.6l2.5 2.5M15.9 15.9l2.5 2.5M18.4 5.6l-2.5 2.5M8.1 15.9l-2.5 2.5"/></svg>
+          </span>
+          <div><b>三维匹配推荐</b><span>兴趣 50 · 校区 30 · 时间 20，给出可解释的推荐理由</span></div>
+        </div>
+        <div class="auth-feat">
+          <span class="ico">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h10M4 17h6"/><path d="M17 14l3 3-3 3"/></svg>
+          </span>
+          <div><b>候补自动递补</b><span>名额释放后按候补顺序复核资格，不符合者跳过并写明原因</span></div>
+        </div>
+        <div class="auth-feat">
+          <span class="ico">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+          </span>
+          <div><b>并发不超额</b><span>多人同时抢最后一个名额，只有一人成功，其余自动进入候补</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="auth-foot">Java Web 课程设计 · 命题 7 · 多校区校园活动推荐与名额分配系统</div>
+  </aside>
+
+  <main class="auth-right">
+    <form class="auth-card" id="f">
+      <h2>登录</h2>
+      <p class="sub">学生、活动主办方、校区管理员统一入口</p>
+      <div class="field">
+        <label for="id">账号</label>
+        <input id="id" autocomplete="username" placeholder="请输入账号">
+      </div>
+      <div class="field">
+        <label for="pwd">密码</label>
+        <input id="pwd" type="password" autocomplete="current-password" placeholder="请输入密码">
+      </div>
+      <button class="btn primary block" type="submit" style="height:42px;font-size:14px;margin-top:4px">登录</button>
+      <div class="demo-box">
+        <b>演示账号</b><br>
+        学生 <code>S001</code> / <code>123456</code> · 主办方 <code>O001</code> / <code>123456</code><br>
+        管理员 <code>ADMIN</code> / <code>admin123</code>
+      </div>
+    </form>
+  </main>
 </div>
-<script src="assets/app.js?v=20270101"></script>
+<script src="assets/app.js?v=20270102"></script>
 <script>
 document.getElementById('f').addEventListener('submit', async function (e) {
   e.preventDefault();
   try {
-    const me = await CA.post('/api/sessions', { id: document.getElementById('id').value, password: document.getElementById('pwd').value });
+    const me = await CA.post('/api/sessions', {
+      id: document.getElementById('id').value,
+      password: document.getElementById('pwd').value
+    });
     location.href = me.role.toLowerCase() + '.html';
   } catch (err) {
     CA.toast(err.message, true);
