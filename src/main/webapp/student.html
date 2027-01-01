@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>学生 - 校园活动服务平台</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>校园活动服务平台 <span class="tag info">学生端</span></h1>
+    <div class="row fix">
+      <span class="who">欢迎，<b id="who"></b></span>
+      <button class="btn sm" onclick="location.reload()">刷新</button>
+      <button class="btn sm danger" onclick="CA.logout()">退出</button>
+    </div>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button data-t="rec" class="on">个性化推荐</button>
+    <button data-t="mine">我的报名</button>
+    <button data-t="profile">我的画像</button>
+  </div>
+
+  <div id="pane-rec">
+    <div class="card" style="margin-bottom:16px">
+      <h2>为你推荐</h2>
+      <p class="muted small">按兴趣、校区、时间三维匹配排序。推荐靠前不代表一定有资格报名——报名时系统会另行校验时间冲突与名额。</p>
+    </div>
+    <div class="grid g3" id="recList"></div>
+  </div>
+
+  <div id="pane-mine" class="hidden">
+    <div class="card"><h2>我的报名与候补</h2><table id="mineTable"></table></div>
+  </div>
+
+  <div id="pane-profile" class="hidden">
+    <div class="card" style="max-width:520px">
+      <h2>维护兴趣与空闲时段</h2>
+      <p class="muted small">兴趣标签与空闲时段直接决定推荐结果，用英文逗号分隔。</p>
+      <div class="field"><label>兴趣标签</label><input id="interests" placeholder="如：竞赛,编程,人工智能"></div>
+      <div class="field"><label>空闲时段</label><input id="slots" placeholder="如：SAT-AM,SUN-AFT"></div>
+      <p class="muted small">时段格式：星期-时段，如 MON-AM / SAT-AFT / SUN-EVE。</p>
+      <button class="btn primary" id="saveProfile">保存画像</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+let me;
+window.__init = function (u) {
+  me = u;
+  document.getElementById('who').textContent = u.name + '（' + u.campus + '）';
+  loadRec();
+  loadMine();
+  loadProfile();
+};
+CA.guard('STUDENT');
+
+document.getElementById('tabs').addEventListener('click', function (e) {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.remove('on'));
+  b.classList.add('on');
+  ['rec','mine','profile'].forEach(t => {
+    document.getElementById('pane-' + t).classList.toggle('hidden', t !== b.dataset.t);
+  });
+});
+
+async function loadRec() {
+  try {
+    const list = await CA.get('/api/student/recommend');
+    const box = document.getElementById('recList');
+    if (!list.length) { box.innerHTML = '<p class="muted">暂无可报名的活动。</p>'; return; }
+    box.innerHTML = list.map(a => {
+      const pct = a.totalScore;
+      return '<div class="card">' +
+        '<div class="row" style="align-items:flex-start"><div><h3>' + CA.esc(a.title) + '</h3>' +
+        '<span class="tag info">' + CA.esc(a.category) + '</span> ' +
+        '<span class="tag">' + CA.esc(a.campus) + '</span></div>' +
+        '<div class="fix" style="text-align:right"><div class="score">' + pct + '分</div>' +
+        '<div class="muted small">匹配度</div></div></div>' +
+        '<p class="muted small" style="margin:10px 0">' + CA.esc(a.startTime) + '</p>' +
+        '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="reason">' + CA.esc(a.reason) + '</div>' +
+        '<p class="muted small" style="margin:8px 0">名额 ' + a.enrolled + '/' + a.capacity +
+        ' · 候补 ' + a.waiting + (a.full ? ' · <span class="tag warn">已满</span>' : '') + '</p>' +
+        '<div class="row"><button class="btn primary fix" onclick="apply(\'' + a.id + '\')">报名 / 候补</button></div>' +
+        '</div>';
+    }).join('');
+  } catch (e) { CA.toast(e.message, true); }
+}
+
+async function apply(id) {
+  try {
+    const r = await CA.post('/api/student/apply', { activityId: id });
+    CA.toast(r.message);
+    loadRec(); loadMine();
+  } catch (e) { CA.toast(e.message, true); }
+}
+
+async function loadMine() {
+  try {
+    const list = await CA.get('/api/student/enrollments');
+    let html = '<tr><th>活动</th><th>时间</th><th>状态</th><th>候补序号</th><th>操作</th></tr>';
+    list.forEach(e => {
+      html += '<tr><td>' + CA.esc(e.activityTitle) + '</td><td>' + CA.esc(e.startTime) + '</td>' +
+        '<td>' + CA.stateTag(e.state) + '</td><td>' + (e.queueNo || '-') + '</td><td>' +
+        ((e.state === 'ENROLLED' || e.state === 'WAITLISTED')
+          ? '<button class="btn sm danger" onclick="cancel(\'' + e.activityId + '\')">取消</button>' : '-') +
+        '</td></tr>';
+    });
+    document.getElementById('mineTable').innerHTML = html;
+  } catch (e) { CA.toast(e.message, true); }
+}
+
+async function cancel(id) {
+  if (!confirm('确定取消报名？名额将释放给候补队列。')) return;
+  try {
+    const r = await CA.del('/api/student/cancel?activityId=' + encodeURIComponent(id));
+    CA.toast(r.message);
+    loadRec(); loadMine();
+  } catch (e) { CA.toast(e.message, true); }
+}
+
+async function loadProfile() {
+  try {
+    const p = await CA.get('/api/student/profile');
+    document.getElementById('interests').value = p.interests || '';
+    document.getElementById('slots').value = p.freeSlots || '';
+  } catch (e) {}
+}
+
+document.getElementById('saveProfile').addEventListener('click', async function () {
+  try {
+    const r = await CA.put('/api/student/profile', {
+      interests: document.getElementById('interests').value,
+      freeSlots: document.getElementById('slots').value
+    });
+    CA.toast(r.message || '已保存');
+    loadRec();
+  } catch (e) { CA.toast(e.message, true); }
+});
+</script>
+</body>
+</html>

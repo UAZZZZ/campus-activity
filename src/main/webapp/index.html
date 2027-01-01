@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录 - 校园活动推荐与名额分配平台</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<div class="login-box">
+  <div class="card">
+    <h1>校园活动服务平台</h1>
+    <p class="sub">多校区活动推荐 · 报名与候补递补</p>
+    <form id="f">
+      <div class="field"><label>账号</label><input id="id" autocomplete="username" placeholder="请输入账号"></div>
+      <div class="field"><label>密码</label><input id="pwd" type="password" autocomplete="current-password" placeholder="请输入密码"></div>
+      <button class="btn primary" style="width:100%" type="submit">登录</button>
+    </form>
+    <div class="role-hint">
+      <b>演示账号</b><br>
+      学生 S001 / 123456 · 主办方 O001 / 123456 · 管理员 ADMIN / admin123
+    </div>
+  </div>
+</div>
+<script src="assets/app.js"></script>
+<script>
+document.getElementById('f').addEventListener('submit', async function (e) {
+  e.preventDefault();
+  try {
+    const me = await CA.post('/api/sessions', { id: document.getElementById('id').value, password: document.getElementById('pwd').value });
+    location.href = me.role.toLowerCase() + '.html';
+  } catch (err) {
+    CA.toast(err.message, true);
+  }
+});
+</script>
+</body>
+</html>
