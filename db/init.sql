@@ -44,6 +44,9 @@ CREATE TABLE activity (
     end_time     DATETIME NOT NULL,
     reg_deadline DATETIME NOT NULL COMMENT '报名截止时间',
     capacity     INT NOT NULL,
+    description  VARCHAR(500) NOT NULL DEFAULT '' COMMENT '活动介绍',
+    eligibility_campus VARCHAR(32) NOT NULL DEFAULT '' COMMENT '报名条件：限校区，空表示不限',
+    eligibility_tag    VARCHAR(32) NOT NULL DEFAULT '' COMMENT '报名条件：兴趣标签要求，空表示不限',
     enrolled     INT NOT NULL DEFAULT 0 COMMENT '已报名人数（占用正式名额）',
     waiting      INT NOT NULL DEFAULT 0 COMMENT '候补人数',
     status       VARCHAR(16) NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/PENDING/PUBLISHED/ENDED/CANCELLED',
@@ -116,12 +119,12 @@ INSERT INTO student_profile(student_id,interests,free_slots) VALUES
     ('S006','文体,篮球','SUN-AFT');
 
 -- 活动：AC001 用于并发抢名额演示（capacity=1）；AC002 用于候补递补演示（满员+候补）
-INSERT INTO activity(id,organizer_id,title,category,campus,location,start_time,end_time,reg_deadline,capacity,enrolled,waiting,status,version) VALUES
-    ('AC001','O001','人工智能前沿讲座','讲座','中心校区','图书馆报告厅','2027-01-10 09:00:00','2027-01-10 11:00:00','2027-01-08 23:59:59',1,0,0,'PUBLISHED',0),
-    ('AC002','O001','校园程序设计竞赛','竞赛','中心校区','信息楼301','2027-01-11 09:00:00','2027-01-11 12:00:00','2027-01-09 23:59:59',2,2,2,'PUBLISHED',0),
-    ('AC003','O002','校园歌手大赛','文体','南校区','大学生活动中心','2027-01-12 14:00:00','2027-01-12 17:00:00','2027-01-10 23:59:59',30,0,0,'PUBLISHED',0),
-    ('AC004','O002','篮球技巧训练营','文体','南校区','体育馆','2027-01-13 09:00:00','2027-01-13 11:00:00','2027-01-11 23:59:59',20,0,0,'PUBLISHED',0),
-    ('AC005','O001','创新创业分享会','讲座','中心校区','教学楼A101','2027-01-14 15:00:00','2027-01-14 17:00:00','2027-01-12 23:59:59',15,0,0,'PENDING',0);
+INSERT INTO activity(id,organizer_id,title,category,campus,location,start_time,end_time,reg_deadline,capacity,description,eligibility_campus,eligibility_tag,enrolled,waiting,status,version) VALUES
+    ('AC001','O001','人工智能前沿讲座','讲座','中心校区','图书馆报告厅','2027-01-10 09:00:00','2027-01-10 11:00:00','2027-01-08 23:59:59',1,'邀请人工智能方向教授分享前沿进展与行业应用。','','',0,0,'PUBLISHED',0),
+    ('AC002','O001','校园程序设计竞赛','竞赛','中心校区','信息楼301','2027-01-11 09:00:00','2027-01-11 12:00:00','2027-01-09 23:59:59',2,'面向全校学生的个人程序设计竞赛，现场上机。','','',2,2,'PUBLISHED',0),
+    ('AC003','O002','校园歌手大赛','文体','南校区','大学生活动中心','2027-01-12 14:00:00','2027-01-12 17:00:00','2027-01-10 23:59:59',30,'校园歌手大赛初赛，欢迎围观。','','',0,0,'PUBLISHED',0),
+    ('AC004','O002','篮球技巧训练营','文体','南校区','体育馆','2027-01-13 09:00:00','2027-01-13 11:00:00','2027-01-11 23:59:59',20,'运球、投篮与对抗技巧集中训练，需对篮球感兴趣。','南校区','篮球',0,0,'PUBLISHED',0),
+    ('AC005','O001','创新创业分享会','讲座','中心校区','教学楼A101','2027-01-14 15:00:00','2027-01-14 17:00:00','2027-01-12 23:59:59',15,'创业校友分享项目孵化经验，仅限中心校区学生。','中心校区','',0,0,'PENDING',0);
 
 -- AC002 满员：S001、S002 已报名；候补队列 S003（时间冲突，应被跳过）、S004（有资格，应递补）
 INSERT INTO enrollment(activity_id,student_id,state,queue_no,skip_reason) VALUES
@@ -132,7 +135,7 @@ INSERT INTO enrollment(activity_id,student_id,state,queue_no,skip_reason) VALUES
 
 -- S003 已报名另一场与 AC002 同时段的活动 AC003（南校区歌手大赛 01-12，不算冲突）
 -- 为制造真实冲突：S003 同时段还有一场活动 AC006
-INSERT INTO activity(id,organizer_id,title,category,campus,location,start_time,end_time,reg_deadline,capacity,enrolled,waiting,status,version) VALUES
-    ('AC006','O002','数据结构专题赛','竞赛','南校区','信息楼205','2027-01-11 09:30:00','2027-01-11 11:30:00','2027-01-09 23:59:59',10,1,0,'PUBLISHED',0);
+INSERT INTO activity(id,organizer_id,title,category,campus,location,start_time,end_time,reg_deadline,capacity,description,eligibility_campus,eligibility_tag,enrolled,waiting,status,version) VALUES
+    ('AC006','O002','数据结构专题赛','竞赛','南校区','信息楼205','2027-01-11 09:30:00','2027-01-11 11:30:00','2027-01-09 23:59:59',10,'数据结构与算法专题竞赛，个人赛。','','',1,0,'PUBLISHED',0);
 INSERT INTO enrollment(activity_id,student_id,state,queue_no,skip_reason) VALUES
     ('AC006','S003','ENROLLED',0,'');
