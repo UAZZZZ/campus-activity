@@ -69,6 +69,9 @@ public class OrganizerServlet extends HttpServlet {
             String end = Api.str(body, "endTime");
             String deadline = Api.str(body, "regDeadline");
             int capacity = Api.intValue(body, "capacity", 10);
+            String description = Api.str(body, "description");
+            String eligibilityCampus = Api.str(body, "eligibilityCampus");
+            String eligibilityTag = Api.str(body, "eligibilityTag");
             if (title.isEmpty() || campus.isEmpty() || start.isEmpty() || end.isEmpty()) {
                 Api.error(response, 400, "请完整填写活动信息。");
                 return;
@@ -77,9 +80,19 @@ public class OrganizerServlet extends HttpServlet {
                 Api.error(response, 400, "名额需大于 0，且开始时间早于结束时间。");
                 return;
             }
+            if (!eligibilityCampus.isEmpty() && !"中心校区".equals(eligibilityCampus)
+                    && !"南校区".equals(eligibilityCampus) && !"北校区".equals(eligibilityCampus)) {
+                Api.error(response, 400, "报名条件中的校区无效。");
+                return;
+            }
+            if (eligibilityTag.length() > 20 || description.length() > 500) {
+                Api.error(response, 400, "活动介绍不超过 500 字，报名条件标签不超过 20 字。");
+                return;
+            }
             String id = nextId();
-            ActivityDao.create(id, me.id, title, category, campus, location,
-                    start, end, deadline.isEmpty() ? end : deadline, capacity);
+            ActivityDao.create(id, me.id, title, category, campus, location, description,
+                    start, end, deadline.isEmpty() ? end : deadline, capacity,
+                    eligibilityCampus, eligibilityTag);
             Api.created(response, ActivityDao.findById(id));
         } catch (BizException e) {
             Api.error(response, e.getStatus(), e.getMessage());
