@@ -181,6 +181,28 @@ public class AdminServlet extends HttpServlet {
             }
         }
         m.put("items", rows);
+
+        // 按校区汇总参与情况：活动数、名额、已报名、候补、满员活动数
+        List<Map<String, Object>> byCampus = new ArrayList<>();
+        String campusSql = "SELECT campus, COUNT(*) AS activities, COALESCE(SUM(capacity),0) AS capacity, "
+                + "COALESCE(SUM(enrolled),0) AS enrolled, COALESCE(SUM(waiting),0) AS waiting, "
+                + "SUM(CASE WHEN enrolled>=capacity THEN 1 ELSE 0 END) AS full_count "
+                + "FROM activity WHERE status IN ('PUBLISHED','ENDED') GROUP BY campus ORDER BY campus";
+        try (Connection c = DbUtil.getConnection();
+             PreparedStatement ps = c.prepareStatement(campusSql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("campus", rs.getString("campus"));
+                row.put("activities", rs.getInt("activities"));
+                row.put("capacity", rs.getInt("capacity"));
+                row.put("enrolled", rs.getInt("enrolled"));
+                row.put("waiting", rs.getInt("waiting"));
+                row.put("full", rs.getInt("full_count"));
+                byCampus.add(row);
+            }
+        }
+        m.put("byCampus", byCampus);
         return m;
     }
 
